@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,17 +8,58 @@ import { useRouter } from "next/navigation";
 export default function LoginPage() {
   const router = useRouter();
 
-  // Form Fields
+  // Mode: "signin" or "register"
+  const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
+
+  // Sign In Fields
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  // Student Registration Fields (Simple Basic Details)
+  const [regFullName, setRegFullName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [regTargetExam, setRegTargetExam] = useState("SSC CGL");
+  const [regPassword, setRegPassword] = useState("");
+  const [regConfirmPassword, setRegConfirmPassword] = useState("");
+  const [regShowPassword, setRegShowPassword] = useState(false);
+
+  // State Feedback
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // If already logged in, redirect to student dashboard
+  useEffect(() => {
+    let isMounted = true;
+
+    fetch("/api/student/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted) return;
+        if (data && data.authenticated) {
+          router.replace("/login/dashboard");
+        } else {
+          setIsCheckingSession(false);
+        }
+      })
+      .catch(() => {
+        if (isMounted) setIsCheckingSession(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
+
+  // Sign In Submission
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
+    setSuccessMessage("");
 
     if (!email.trim() || !email.includes("@")) {
       setErrorMessage("Please enter a valid email address.");
@@ -31,18 +72,139 @@ export default function LoginPage() {
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      const res = await fetch("/api/student/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.error || "Authentication failed. Please check your credentials.");
+        setIsLoading(false);
+        return;
+      }
+
+      setSuccessMessage("Sign in successful! Redirecting to your dashboard...");
+
       try {
-        const studentName = email.split("@")[0];
-        localStorage.setItem("yet_student_name", studentName);
+        localStorage.setItem("yet_student_name", data.user?.name || email.split("@")[0]);
+        localStorage.setItem("yet_student_email", data.user?.email || email.trim().toLowerCase());
+        if (data.user?.phone) localStorage.setItem("yet_student_phone", data.user.phone);
+        if (data.user?.targetExam) localStorage.setItem("yet_student_target", data.user.targetExam);
       } catch {
         // safe fallback
       }
-      router.push("/login/dashboard");
-    }, 600);
+
+      setTimeout(() => {
+        setIsLoading(false);
+        setSuccessMessage("");
+        router.refresh();
+        router.push("/login/dashboard");
+      }, 400);
+    } catch (err: unknown) {
+      console.error("Sign in error:", err);
+      setErrorMessage("Authentication failed. Please check your credentials or database connection.");
+      setIsLoading(false);
+    }
   };
 
+  // Registration Submission (Stores Data in MySQL Database)
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    if (!regFullName.trim() || regFullName.trim().length < 2) {
+      setErrorMessage("Please enter your full name.");
+      return;
+    }
+    if (!regEmail.trim() || !regEmail.includes("@")) {
+      setErrorMessage("Please enter a valid email address.");
+      return;
+    }
+    if (!regPhone.trim() || regPhone.trim().length < 10) {
+      setErrorMessage("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (!regPassword || regPassword.length < 6) {
+      setErrorMessage("Password must be at least 6 characters.");
+      return;
+    }
+    if (regPassword !== regConfirmPassword) {
+      setErrorMessage("Passwords do not match. Please re-enter.");
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      const res = await fetch("/api/student/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: regFullName.trim(),
+          email: regEmail.trim().toLowerCase(),
+          phone: regPhone.trim(),
+          targetExam: regTargetExam,
+          password: regPassword,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.error || "Registration failed. Please try again.");
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        localStorage.setItem("yet_student_name", data.user?.name || regFullName.trim());
+        localStorage.setItem("yet_student_email", data.user?.email || regEmail.trim().toLowerCase());
+        localStorage.setItem("yet_student_phone", data.user?.phone || regPhone.trim());
+        localStorage.setItem("yet_student_target", data.user?.targetExam || regTargetExam);
+      } catch {
+        // safe fallback
+      }
+
+      setSuccessMessage(
+        `Account created successfully in database! Welcome, ${regFullName.trim()}. Redirecting to your dashboard...`
+      );
+
+      setTimeout(() => {
+        setIsLoading(false);
+        setSuccessMessage("");
+        router.refresh();
+        router.push("/login/dashboard");
+      }, 500);
+    } catch (err: unknown) {
+      console.error("Registration submission error:", err);
+      setErrorMessage("Could not connect to database server. Please ensure MySQL is running.");
+      setIsLoading(false);
+    }
+  };
+
+
+  if (isCheckingSession) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-red-700 to-red-500 flex items-center justify-center shadow-lg shadow-red-500/20 animate-pulse mb-4">
+          <Image
+            src="/logo.png"
+            alt="Your Exams Test Logo"
+            width={32}
+            height={32}
+            priority
+            className="w-7 h-7 object-contain brightness-0 invert"
+          />
+        </div>
+        <div className="text-base font-black text-slate-800 tracking-tight">
+          Loading Exam Portal...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row font-sans selection:bg-red-100 selection:text-red-800 bg-white">
@@ -215,17 +377,19 @@ export default function LoginPage() {
 
       {/* =========================================================================
           RIGHT / BOTTOM FORM PANEL
-          - Clean white background, Student Email and Password authentication.
+          - Clean white background, Student Sign In & Registration with Simple Basic Details
       ========================================================================== */}
       <div className="w-full lg:w-1/2 bg-white flex flex-col justify-between items-center px-6 sm:px-12 lg:px-16 py-8 sm:py-12">
-        <div className="w-full max-w-[420px] my-auto">
+        <div className="w-full max-w-[440px] my-auto">
           {/* Header */}
           <div className="mb-6">
             <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
-              Sign in to your account
+              {authMode === "signin" ? "Sign in to your account" : "Student Registration"}
             </h1>
             <p className="text-sm text-gray-500 mt-1.5">
-              Enter your credentials to access your mock tests and reports
+              {authMode === "signin"
+                ? "Enter your credentials to access your mock tests and reports"
+                : "Fill in your basic details to start practicing free mock tests"}
             </p>
           </div>
 
@@ -239,106 +403,315 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Email Address */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-gray-800 block">
-                Email Address
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="yourname@gmail.com"
-                className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
-              />
+          {/* Success Banner */}
+          {successMessage && (
+            <div className="mb-5 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] shrink-0 font-bold">
+                ✓
+              </span>
+              <span>{successMessage}</span>
             </div>
+          )}
 
-            {/* Password Field */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-gray-800 block">
-                Password
-              </label>
-              <div className="relative flex items-center">
+          {/* =========================================================================
+              MODE 1: SIGN IN FORM
+          ========================================================================== */}
+          {authMode === "signin" && (
+            <form onSubmit={handleSignIn} className="space-y-4">
+              {/* Email Address */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-bold text-gray-800 block">
+                  Email Address
+                </label>
                 <input
-                  type={showPassword ? "text" : "password"}
+                  type="email"
                   required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg pl-3.5 pr-11 py-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="yourname@gmail.com"
+                  className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
                 />
+              </div>
+
+              {/* Password Field */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-bold text-gray-800 block">
+                  Password
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg pl-3.5 pr-11 py-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 text-gray-400 hover:text-gray-600 cursor-pointer p-0.5"
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? (
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={1.8}
+                          d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
+                        />
+                      </svg>
+                    ) : (
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={1.8}
+                          d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                        />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={1.8}
+                          d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                        />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Remember me & Forgot password row */}
+              <div className="flex items-center justify-between pt-1 text-sm">
+                <label className="flex items-center gap-2 cursor-pointer select-none text-gray-700 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-600 cursor-pointer accent-red-600"
+                  />
+                  <span>Remember me</span>
+                </label>
+
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 text-gray-400 hover:text-gray-600 cursor-pointer p-0.5"
-                  title={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => alert("Password reset instructions sent to your email!")}
+                  className="font-bold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
                 >
-                  {showPassword ? (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.8}
-                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
-                      />
-                    </svg>
-                  ) : (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.8}
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.8}
-                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                      />
-                    </svg>
-                  )}
+                  Forgot password?
                 </button>
               </div>
-            </div>
 
-            {/* Remember me & Forgot password row */}
-            <div className="flex items-center justify-between pt-1 text-sm">
-              <label className="flex items-center gap-2 cursor-pointer select-none text-gray-700 font-medium">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-600 cursor-pointer accent-red-600"
-                />
-                <span>Remember me</span>
-              </label>
-
+              {/* Primary Sign In Button */}
               <button
-                type="button"
-                onClick={() => alert("Password reset instructions sent to your email!")}
-                className="font-bold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3.5 bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-bold rounded-lg transition shadow-md shadow-red-600/25 cursor-pointer flex items-center justify-center gap-2 mt-4 text-sm disabled:opacity-70"
               >
-                Forgot password?
+                {isLoading ? (
+                  <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                ) : (
+                  <span>Sign In with Email</span>
+                )}
               </button>
-            </div>
 
-            {/* Primary Sign In Button - Official Brand Red */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-3.5 bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-bold rounded-lg transition shadow-md shadow-red-600/25 cursor-pointer flex items-center justify-center gap-2 mt-4 text-sm disabled:opacity-70"
-            >
-              {isLoading ? (
-                <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-              ) : (
-                <span>Sign In with Email</span>
-              )}
-            </button>
-          </form>
+              {/* Quick switch to register */}
+              <div className="pt-2 text-center text-xs text-slate-500">
+                <span>Don&apos;t have an account? </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("register");
+                    setErrorMessage("");
+                    setSuccessMessage("");
+                  }}
+                  className="font-bold text-red-600 hover:underline cursor-pointer ml-1"
+                >
+                  Register here for free
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* =========================================================================
+              MODE 2: STUDENT REGISTRATION FORM (SIMPLE BASIC DETAILS)
+          ========================================================================== */}
+          {authMode === "register" && (
+            <form onSubmit={handleRegister} className="space-y-3.5">
+              {/* Full Name */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-gray-800 block">
+                  Full Name <span className="text-red-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={regFullName}
+                  onChange={(e) => setRegFullName(e.target.value)}
+                  placeholder="e.g. Pooja Sharma"
+                  className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3.5 py-2.5 text-xs text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
+                />
+              </div>
+
+              {/* Email Address */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-gray-800 block">
+                  Email Address <span className="text-red-600">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                  placeholder="e.g. pooja.sharma@gmail.com"
+                  className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3.5 py-2.5 text-xs text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
+                />
+              </div>
+
+              {/* Mobile Number & Target Exam Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Mobile Number */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-800 block">
+                    Mobile Number <span className="text-red-600">*</span>
+                  </label>
+                  <div className="relative flex items-center">
+                    <span className="absolute left-3 text-xs font-bold text-slate-500 select-none">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      required
+                      maxLength={10}
+                      value={regPhone}
+                      onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, ""))}
+                      placeholder="9876543210"
+                      className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg pl-11 pr-3 py-2.5 text-xs text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
+                    />
+                  </div>
+                </div>
+
+                {/* Target Exam */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-800 block">
+                    Target Exam <span className="text-red-600">*</span>
+                  </label>
+                  <select
+                    value={regTargetExam}
+                    onChange={(e) => setRegTargetExam(e.target.value)}
+                    className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3 py-2.5 text-xs text-gray-900 outline-none transition font-medium cursor-pointer"
+                  >
+                    <option value="SSC CGL">SSC CGL</option>
+                    <option value="SSC CHSL 10+2">SSC CHSL 10+2</option>
+                    <option value="RRB NTPC">RRB NTPC CBT-1 &amp; 2</option>
+                    <option value="RRB Group D">RRB Group D &amp; ALP</option>
+                    <option value="IBPS PO">IBPS PO / SBI PO</option>
+                    <option value="Banking Clerk">IBPS / SBI Clerk</option>
+                    <option value="CTET & Teaching">CTET &amp; State TET</option>
+                    <option value="UPSC / State PSC">UPSC / State PSC</option>
+                    <option value="Defense (NDA/CDS)">Defense (NDA / CDS)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Password & Confirm Password Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Password */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-800 block">
+                    Create Password <span className="text-red-600">*</span>
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      type={regShowPassword ? "text" : "password"}
+                      required
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="Min 6 characters"
+                      className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg pl-3 pr-9 py-2.5 text-xs text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setRegShowPassword(!regShowPassword)}
+                      className="absolute right-2.5 text-gray-400 hover:text-gray-600 cursor-pointer p-0.5"
+                      title={regShowPassword ? "Hide" : "Show"}
+                    >
+                      {regShowPassword ? (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
+                        </svg>
+                      ) : (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Confirm Password */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-800 block">
+                    Confirm Password <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type={regShowPassword ? "text" : "password"}
+                    required
+                    value={regConfirmPassword}
+                    onChange={(e) => setRegConfirmPassword(e.target.value)}
+                    placeholder="Repeat password"
+                    className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3 py-2.5 text-xs text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
+                  />
+                </div>
+              </div>
+
+              {/* Terms Checkbox */}
+              <div className="pt-1">
+                <label className="flex items-start gap-2 cursor-pointer select-none text-[11px] text-gray-600 leading-tight">
+                  <input
+                    type="checkbox"
+                    defaultChecked
+                    required
+                    className="w-3.5 h-3.5 rounded border-gray-300 text-red-600 focus:ring-red-600 cursor-pointer accent-red-600 mt-0.5"
+                  />
+                  <span>
+                    I agree to the test portal rules, honor code, and honest attempt guidelines.
+                  </span>
+                </label>
+              </div>
+
+              {/* Submit Registration Button */}
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3 bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-bold rounded-lg transition shadow-md shadow-red-600/25 cursor-pointer flex items-center justify-center gap-2 mt-3 text-sm disabled:opacity-70"
+              >
+                {isLoading ? (
+                  <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                ) : (
+                  <span>Register &amp; Create Free Account</span>
+                )}
+              </button>
+
+              {/* Quick switch to Sign In */}
+              <div className="pt-2 text-center text-xs text-slate-500">
+                <span>Already registered? </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("signin");
+                    setErrorMessage("");
+                    setSuccessMessage("");
+                  }}
+                  className="font-bold text-red-600 hover:underline cursor-pointer ml-1"
+                >
+                  Sign In here
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* Form Bottom Copyright & Nav */}

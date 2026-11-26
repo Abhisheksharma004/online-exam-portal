@@ -93,7 +93,7 @@ export default function AdminDashboardPage() {
     fetch("/api/admin/me")
       .then((res) => {
         if (res.ok) return res.json();
-        return null;
+        throw new Error("Unauthorized");
       })
       .then((data) => {
         if (data && data.authenticated && data.user) {
@@ -102,12 +102,21 @@ export default function AdminDashboardPage() {
             email: data.user.email || "jyotiinfotech.04@gmail.com",
             role: data.user.role === "super_admin" ? "Super Admin" : data.user.role,
           });
+        } else {
+          throw new Error("Invalid admin session");
         }
       })
       .catch(() => {
-        // network or server error fallback
+        try {
+          localStorage.removeItem("yet_admin_logged_in");
+          localStorage.removeItem("yet_admin_user");
+          localStorage.removeItem("yet_admin_email");
+        } catch {
+          // safe fallback
+        }
+        router.replace("/admin");
       });
-  }, []);
+  }, [router]);
 
   // Search & Filters for Mock Tests
   const [testSearch, setTestSearch] = useState("");
@@ -308,6 +317,7 @@ export default function AdminDashboardPage() {
     } catch {
       // safe fallback
     }
+    router.refresh();
     router.push("/admin");
   };
 

@@ -72,11 +72,13 @@ export default function StudentDashboardPage() {
     if (typeof window !== "undefined") {
       try {
         const cachedName = localStorage.getItem("yet_student_name");
+        const cachedEmail = localStorage.getItem("yet_student_email");
+        const cachedTarget = localStorage.getItem("yet_student_target");
         if (cachedName) {
           return {
             name: cachedName,
-            email: `${cachedName.toLowerCase().replace(/[^a-z0-9]/g, "")}@gmail.com`,
-            targetExam: "SSC CGL & Railway NTPC",
+            email: cachedEmail || `${cachedName.toLowerCase().replace(/[^a-z0-9]/g, "")}@gmail.com`,
+            targetExam: cachedTarget || "SSC CGL & Railway NTPC",
             passTier: "1-Year Ultimate Pass",
             streakDays: 14,
             airGoal: 200,
@@ -118,8 +120,59 @@ export default function StudentDashboardPage() {
     }, 3200);
   };
 
+  // Session verification state
+  const [isVerifyingSession, setIsVerifyingSession] = useState(true);
+
   // Sync profile if changed in localStorage across tabs
   useEffect(() => {
+    let isMounted = true;
+
+    // Verify authenticated student session with MySQL backend
+    fetch("/api/student/me")
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Unauthorized");
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!isMounted) return;
+        if (data && data.authenticated && data.user) {
+          setStudentProfile((prev) => ({
+            ...prev,
+            name: data.user.name || prev.name,
+            email: data.user.email || prev.email,
+            targetExam: data.user.targetExam || prev.targetExam,
+            passTier: data.user.passTier || prev.passTier,
+          }));
+          try {
+            localStorage.setItem("yet_student_name", data.user.name);
+            localStorage.setItem("yet_student_email", data.user.email);
+            if (data.user.phone) localStorage.setItem("yet_student_phone", data.user.phone);
+            if (data.user.targetExam) localStorage.setItem("yet_student_target", data.user.targetExam);
+          } catch {
+            // safe fallback
+          }
+          setIsVerifyingSession(false);
+        } else {
+          throw new Error("No session");
+        }
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        try {
+          localStorage.removeItem("yet_student_name");
+          localStorage.removeItem("yet_student_email");
+          localStorage.removeItem("yet_student_phone");
+          localStorage.removeItem("yet_student_target");
+          sessionStorage.clear();
+        } catch {
+          // safe fallback
+        }
+        router.refresh();
+        router.replace("/login");
+      });
+
     const handleStorage = () => {
       try {
         const cached = localStorage.getItem("yet_student_name");
@@ -135,8 +188,11 @@ export default function StudentDashboardPage() {
       }
     };
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+    return () => {
+      isMounted = false;
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [router]);
 
   // Attempt History Records
   const [attemptHistory] = useState<AttemptRecord[]>([
@@ -354,14 +410,27 @@ export default function StudentDashboardPage() {
     }
   };
 
-  // Logout Handler
-  const handleLogout = () => {
+  // Complete Student Logout Handler
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await fetch("/api/student/logout", { method: "POST" });
+    } catch (err) {
+      console.error("Student logout request failed:", err);
+    }
     try {
       localStorage.removeItem("yet_student_name");
+      localStorage.removeItem("yet_student_email");
+      localStorage.removeItem("yet_student_phone");
+      localStorage.removeItem("yet_student_target");
+      sessionStorage.clear();
     } catch {
       // safe fallback
     }
-    router.push("/login");
+    router.refresh();
+    router.replace("/login");
   };
 
   // Filtered Mock Tests
@@ -378,6 +447,31 @@ export default function StudentDashboardPage() {
         : attemptHistory.some((att) => att.testId === test.id);
     return matchesCategory && matchesQuery && matchesStatus;
   });
+
+  if (isVerifyingSession || isLoggingOut) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-red-700 to-red-500 flex items-center justify-center shadow-lg shadow-red-500/20 animate-pulse mb-4">
+          <Image
+            src="/logo.png"
+            alt="Your Exams Test Logo"
+            width={32}
+            height={32}
+            priority
+            className="w-7 h-7 object-contain brightness-0 invert"
+          />
+        </div>
+        <div className="text-base font-black text-slate-800 tracking-tight">
+          {isLoggingOut ? "Signing Out Aspirant..." : "Verifying Student Session..."}
+        </div>
+        <p className="text-xs text-slate-500 mt-1 max-w-xs">
+          {isLoggingOut
+            ? "Clearing secure credentials and redirecting to login..."
+            : "Connecting to secure exam portal. Please wait."}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-gray-900 selection:bg-red-100 selection:text-red-700">
@@ -893,6 +987,26 @@ export default function StudentDashboardPage() {
                 {isCollapsed && (
                   <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
                     Aspirant Settings
+                  </div>
+                )}
+              </button>
+
+              {/* 9. Sign Out Aspirant */}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2"
+                } text-red-600 hover:text-red-700 hover:bg-red-50/80 font-bold`}
+                title={isCollapsed ? "Sign Out Aspirant" : undefined}
+              >
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+                {!isCollapsed && <span>Sign Out Aspirant</span>}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Sign Out Aspirant
                   </div>
                 )}
               </button>
@@ -2110,6 +2224,42 @@ export default function StudentDashboardPage() {
                     </button>
                   </div>
                 </form>
+              </div>
+
+              {/* Security & Active Session Card */}
+              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div>
+                    <h2 className="text-sm font-black text-slate-900">Active Session &amp; Security</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Manage your logged-in device session and credentials.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Session Active</span>
+                  </span>
+                </div>
+
+                <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-slate-900">{studentProfile.name}</div>
+                    <div className="text-[11px] text-slate-500">{studentProfile.email}</div>
+                    <div className="text-[10px] text-red-600 font-bold uppercase tracking-wider mt-1">
+                      {studentProfile.passTier} • {studentProfile.targetExam}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer shadow-xs shrink-0"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                    </svg>
+                    <span>Log Out from this Device</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}

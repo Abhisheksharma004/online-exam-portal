@@ -79,6 +79,20 @@ export async function initDb(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS students (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(100) NOT NULL,
+      email VARCHAR(191) NOT NULL UNIQUE,
+      phone VARCHAR(20) NOT NULL,
+      target_exam VARCHAR(100) NOT NULL DEFAULT 'SSC CGL',
+      password_hash VARCHAR(255) NOT NULL,
+      pass_tier VARCHAR(50) NOT NULL DEFAULT 'Free Starter',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
   // 3. Seed requested Admin User
   const defaultEmail = "jyotiinfotech.04@gmail.com";
   const defaultPassword = "Admin@2022";
