@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { mockTestsData } from "@/data/mockTests";
 import { MockTest } from "@/types/exam";
 import { toast } from "@/components/ToastProvider";
@@ -59,8 +58,6 @@ interface BilingualQuestion {
 }
 
 export default function StudentDashboardPage() {
-  const router = useRouter();
-
   // Navigation State
   const [activeSection, setActiveSection] = useState<StudentNavSection>("overview");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -68,35 +65,14 @@ export default function StudentDashboardPage() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
-  // Student Profile State
-  const [studentProfile, setStudentProfile] = useState(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cachedName = localStorage.getItem("yet_student_name");
-        const cachedEmail = localStorage.getItem("yet_student_email");
-        const cachedTarget = localStorage.getItem("yet_student_target");
-        if (cachedName) {
-          return {
-            name: cachedName,
-            email: cachedEmail || `${cachedName.toLowerCase().replace(/[^a-z0-9]/g, "")}@gmail.com`,
-            targetExam: cachedTarget || "SSC CGL & Railway NTPC",
-            passTier: "1-Year Ultimate Pass",
-            streakDays: 14,
-            airGoal: 200,
-          };
-        }
-      } catch {
-        // fallback
-      }
-    }
-    return {
-      name: "Pooja Sharma",
-      email: "pooja.sharma2026@gmail.com",
-      targetExam: "SSC CGL & Railway NTPC",
-      passTier: "1-Year Ultimate Pass",
-      streakDays: 14,
-      airGoal: 200,
-    };
+  // Student Profile State (Static initial state prevents SSR hydration mismatch)
+  const [studentProfile, setStudentProfile] = useState({
+    name: "Aspirant",
+    email: "aspirant@yourexamstest.com",
+    targetExam: "SSC CGL & Railway NTPC",
+    passTier: "1-Year Ultimate Pass",
+    streakDays: 14,
+    airGoal: 200,
   });
 
   // Tests Search & Filter
@@ -117,15 +93,34 @@ export default function StudentDashboardPage() {
     toast.success(msg);
   };
 
-  // Session verification state
-  const [isVerifyingSession, setIsVerifyingSession] = useState(true);
-
-  // Sync profile if changed in localStorage across tabs
+  // Sync candidate profile and verify authenticated session on client mount
   useEffect(() => {
     let isMounted = true;
 
-    // Verify authenticated student session with MySQL backend
-    fetch("/api/student/me")
+    // 1. Instantly read cached profile from localStorage on client
+    const cachedTimer = setTimeout(() => {
+      try {
+        const cachedName = localStorage.getItem("yet_student_name");
+        const cachedEmail = localStorage.getItem("yet_student_email");
+        const cachedTarget = localStorage.getItem("yet_student_target");
+        if (cachedName && isMounted) {
+          setStudentProfile((prev) => ({
+            ...prev,
+            name: cachedName,
+            email: cachedEmail || prev.email,
+            targetExam: cachedTarget || prev.targetExam,
+          }));
+        }
+      } catch {
+        // safe fallback
+      }
+    }, 0);
+
+    // 2. Verify with backend session
+    const controller = new AbortController();
+    const timeoutTimer = setTimeout(() => controller.abort(), 3000);
+
+    fetch("/api/student/me", { signal: controller.signal })
       .then((res) => {
         if (!res.ok) {
           throw new Error("Unauthorized");
@@ -133,6 +128,7 @@ export default function StudentDashboardPage() {
         return res.json();
       })
       .then((data) => {
+        clearTimeout(timeoutTimer);
         if (!isMounted) return;
         if (data && data.authenticated && data.user) {
           setStudentProfile((prev) => ({
@@ -150,23 +146,29 @@ export default function StudentDashboardPage() {
           } catch {
             // safe fallback
           }
-          setIsVerifyingSession(false);
         } else {
           throw new Error("No session");
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        clearTimeout(timeoutTimer);
         if (!isMounted) return;
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
         try {
-          localStorage.removeItem("yet_student_name");
-          localStorage.removeItem("yet_student_email");
-          localStorage.removeItem("yet_student_phone");
-          localStorage.removeItem("yet_student_target");
-          sessionStorage.clear();
+          const cached = localStorage.getItem("yet_student_name");
+          if (!cached) {
+            localStorage.removeItem("yet_student_name");
+            localStorage.removeItem("yet_student_email");
+            localStorage.removeItem("yet_student_phone");
+            localStorage.removeItem("yet_student_target");
+            sessionStorage.clear();
+            window.location.replace("/login");
+          }
         } catch {
           // safe fallback
         }
-        window.location.replace("/login");
       });
 
     const handleStorage = () => {
@@ -186,9 +188,12 @@ export default function StudentDashboardPage() {
     window.addEventListener("storage", handleStorage);
     return () => {
       isMounted = false;
+      clearTimeout(cachedTimer);
+      clearTimeout(timeoutTimer);
+      controller.abort();
       window.removeEventListener("storage", handleStorage);
     };
-  }, [router]);
+  }, []);
 
   // Attempt History Records
   const [attemptHistory] = useState<AttemptRecord[]>([
@@ -440,29 +445,6 @@ export default function StudentDashboardPage() {
         : attemptHistory.some((att) => att.testId === test.id);
     return matchesCategory && matchesQuery && matchesStatus;
   });
-
-  if (isVerifyingSession) {
-    return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-red-700 to-red-500 flex items-center justify-center shadow-lg shadow-red-500/20 animate-pulse mb-4">
-          <Image
-            src="/logo.png"
-            alt="Your Exams Test Logo"
-            width={32}
-            height={32}
-            priority
-            className="w-7 h-7 object-contain brightness-0 invert"
-          />
-        </div>
-        <div className="text-base font-black text-slate-800 tracking-tight">
-          Loading Student Dashboard...
-        </div>
-        <p className="text-xs text-slate-500 mt-1 max-w-xs">
-          Connecting to your active exam session. Please wait.
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-gray-900 selection:bg-red-100 selection:text-red-700">

@@ -7,6 +7,7 @@ const dbConfig = {
   user: process.env.MYSQL_USER || "root",
   password: process.env.MYSQL_PASSWORD || "",
   database: process.env.MYSQL_DATABASE || "exam_test_portal",
+  connectTimeout: 5000, // 5s timeout prevents hanging on remote or unroutable hosts
 };
 
 // Global pool cache for Next.js hot-reloading

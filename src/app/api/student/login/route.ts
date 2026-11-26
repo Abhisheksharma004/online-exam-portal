@@ -76,11 +76,15 @@ export async function POST(request: NextRequest) {
     };
     const sessionToken = Buffer.from(JSON.stringify(tokenPayload)).toString("base64url");
 
-    // 5. Set session cookie
+    // 5. Set session cookie (Supports both HTTPS and plain HTTP over IP address)
+    const isHttps =
+      request.nextUrl.protocol === "https:" ||
+      request.headers.get("x-forwarded-proto") === "https";
+
     const cookieStore = await cookies();
     cookieStore.set("yet_student_session", sessionToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 30, // 30 days

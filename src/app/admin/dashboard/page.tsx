@@ -66,30 +66,30 @@ export default function AdminDashboardPage() {
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
 
   // Admin User Profile (loaded dynamically from MySQL session)
-  const [adminUser, setAdminUser] = useState(() => {
-    if (typeof window !== "undefined") {
+  const [adminUser, setAdminUser] = useState({
+    name: "Jyoti Infotech Admin",
+    email: "jyotiinfotech.04@gmail.com",
+    role: "Super Admin",
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+    const cachedTimer = setTimeout(() => {
       try {
         const cachedEmail = localStorage.getItem("yet_admin_email");
         const cachedName = localStorage.getItem("yet_admin_user");
-        if (cachedEmail || cachedName) {
-          return {
-            name: cachedName || "Jyoti Infotech Admin",
-            email: cachedEmail || "jyotiinfotech.04@gmail.com",
-            role: "Super Admin",
-          };
+        if ((cachedEmail || cachedName) && isMounted) {
+          setAdminUser((prev) => ({
+            ...prev,
+            name: cachedName || prev.name,
+            email: cachedEmail || prev.email,
+          }));
         }
       } catch {
         // safe fallback
       }
-    }
-    return {
-      name: "Jyoti Infotech Admin",
-      email: "jyotiinfotech.04@gmail.com",
-      role: "Super Admin",
-    };
-  });
+    }, 0);
 
-  useEffect(() => {
     // Fetch authenticated admin profile from MySQL session API
     fetch("/api/admin/me")
       .then((res) => {
@@ -117,6 +117,11 @@ export default function AdminDashboardPage() {
         }
         router.replace("/admin");
       });
+
+    return () => {
+      isMounted = false;
+      clearTimeout(cachedTimer);
+    };
   }, [router]);
 
   // Search & Filters for Mock Tests

@@ -3,12 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "@/components/ToastProvider";
 
 export default function LoginPage() {
-  const router = useRouter();
-
   // Mode: "signin" or "register"
   const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
 
@@ -29,30 +26,32 @@ export default function LoginPage() {
 
   // State Feedback
   const [isLoading, setIsLoading] = useState(false);
-  const [isCheckingSession, setIsCheckingSession] = useState(true);
 
-  // If already logged in, redirect to student dashboard
+  // Background session verification (never blocks login form from rendering)
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
 
-    fetch("/api/student/me")
+    fetch("/api/student/me", { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        clearTimeout(timer);
         if (!isMounted) return;
         if (data && data.authenticated) {
           window.location.replace("/login/dashboard");
-        } else {
-          setIsCheckingSession(false);
         }
       })
       .catch(() => {
-        if (isMounted) setIsCheckingSession(false);
+        clearTimeout(timer);
       });
 
     return () => {
       isMounted = false;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [router]);
+  }, []);
 
   // Sign In Submission
   const handleSignIn = async (e: React.FormEvent) => {
@@ -177,25 +176,7 @@ export default function LoginPage() {
   };
 
 
-  if (isCheckingSession) {
-    return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-red-700 to-red-500 flex items-center justify-center shadow-lg shadow-red-500/20 animate-pulse mb-4">
-          <Image
-            src="/logo.png"
-            alt="Your Exams Test Logo"
-            width={32}
-            height={32}
-            priority
-            className="w-7 h-7 object-contain brightness-0 invert"
-          />
-        </div>
-        <div className="text-base font-black text-slate-800 tracking-tight">
-          Loading Exam Portal...
-        </div>
-      </div>
-    );
-  }
+
 
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row font-sans selection:bg-red-100 selection:text-red-800 bg-white">
