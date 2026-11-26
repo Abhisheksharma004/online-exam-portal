@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "@/components/ToastProvider";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,8 +29,6 @@ export default function LoginPage() {
 
   // State Feedback
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
   const [isCheckingSession, setIsCheckingSession] = useState(true);
 
   // If already logged in, redirect to student dashboard
@@ -41,7 +40,7 @@ export default function LoginPage() {
       .then((data) => {
         if (!isMounted) return;
         if (data && data.authenticated) {
-          router.replace("/login/dashboard");
+          window.location.replace("/login/dashboard");
         } else {
           setIsCheckingSession(false);
         }
@@ -58,15 +57,13 @@ export default function LoginPage() {
   // Sign In Submission
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage("");
-    setSuccessMessage("");
 
     if (!email.trim() || !email.includes("@")) {
-      setErrorMessage("Please enter a valid email address.");
+      toast.error("Please enter a valid email address.");
       return;
     }
     if (!password || password.length < 6) {
-      setErrorMessage("Password must be at least 6 characters.");
+      toast.error("Password must be at least 6 characters.");
       return;
     }
 
@@ -81,12 +78,13 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setErrorMessage(data.error || "Authentication failed. Please check your credentials.");
+        const err = data.error || "Authentication failed. Please check your credentials.";
+        toast.error(err);
         setIsLoading(false);
         return;
       }
 
-      setSuccessMessage("Sign in successful! Redirecting to your dashboard...");
+      toast.success("Sign in successful! Redirecting to dashboard...");
 
       try {
         localStorage.setItem("yet_student_name", data.user?.name || email.split("@")[0]);
@@ -99,13 +97,11 @@ export default function LoginPage() {
 
       setTimeout(() => {
         setIsLoading(false);
-        setSuccessMessage("");
-        router.refresh();
-        router.push("/login/dashboard");
-      }, 400);
+        window.location.replace("/login/dashboard");
+      }, 350);
     } catch (err: unknown) {
       console.error("Sign in error:", err);
-      setErrorMessage("Authentication failed. Please check your credentials or database connection.");
+      toast.error("Authentication failed. Please check your credentials or database connection.");
       setIsLoading(false);
     }
   };
@@ -113,27 +109,25 @@ export default function LoginPage() {
   // Registration Submission (Stores Data in MySQL Database)
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage("");
-    setSuccessMessage("");
 
     if (!regFullName.trim() || regFullName.trim().length < 2) {
-      setErrorMessage("Please enter your full name.");
+      toast.error("Please enter your full name (minimum 2 characters).");
       return;
     }
     if (!regEmail.trim() || !regEmail.includes("@")) {
-      setErrorMessage("Please enter a valid email address.");
+      toast.error("Please enter a valid email address.");
       return;
     }
     if (!regPhone.trim() || regPhone.trim().length < 10) {
-      setErrorMessage("Please enter a valid 10-digit mobile number.");
+      toast.error("Please enter a valid 10-digit mobile number.");
       return;
     }
     if (!regPassword || regPassword.length < 6) {
-      setErrorMessage("Password must be at least 6 characters.");
+      toast.error("Password must be at least 6 characters.");
       return;
     }
     if (regPassword !== regConfirmPassword) {
-      setErrorMessage("Passwords do not match. Please re-enter.");
+      toast.error("Passwords do not match. Please re-enter.");
       return;
     }
 
@@ -154,7 +148,8 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setErrorMessage(data.error || "Registration failed. Please try again.");
+        const err = data.error || "Registration failed. Please try again.";
+        toast.error(err);
         setIsLoading(false);
         return;
       }
@@ -168,19 +163,15 @@ export default function LoginPage() {
         // safe fallback
       }
 
-      setSuccessMessage(
-        `Account created successfully in database! Welcome, ${regFullName.trim()}. Redirecting to your dashboard...`
-      );
+      toast.success(`Welcome, ${regFullName.trim()}! Account created successfully.`);
 
       setTimeout(() => {
         setIsLoading(false);
-        setSuccessMessage("");
-        router.refresh();
-        router.push("/login/dashboard");
-      }, 500);
+        window.location.replace("/login/dashboard");
+      }, 400);
     } catch (err: unknown) {
       console.error("Registration submission error:", err);
-      setErrorMessage("Could not connect to database server. Please ensure MySQL is running.");
+      toast.error("Could not connect to database server. Please ensure MySQL is running.");
       setIsLoading(false);
     }
   };
@@ -393,26 +384,6 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Error Banner */}
-          {errorMessage && (
-            <div className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-700 flex items-center gap-2">
-              <span className="w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center text-[10px] shrink-0 font-bold">
-                !
-              </span>
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {/* Success Banner */}
-          {successMessage && (
-            <div className="mb-5 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
-              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] shrink-0 font-bold">
-                ✓
-              </span>
-              <span>{successMessage}</span>
-            </div>
-          )}
-
           {/* =========================================================================
               MODE 1: SIGN IN FORM
           ========================================================================== */}
@@ -523,8 +494,6 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setAuthMode("register");
-                    setErrorMessage("");
-                    setSuccessMessage("");
                   }}
                   className="font-bold text-red-600 hover:underline cursor-pointer ml-1"
                 >
@@ -702,8 +671,6 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setAuthMode("signin");
-                    setErrorMessage("");
-                    setSuccessMessage("");
                   }}
                   className="font-bold text-red-600 hover:underline cursor-pointer ml-1"
                 >

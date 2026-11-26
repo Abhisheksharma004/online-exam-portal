@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "@/components/ToastProvider";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -24,7 +25,7 @@ export default function AdminLoginPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (isMounted && data && data.authenticated) {
-          router.replace("/admin/dashboard");
+          window.location.replace("/admin/dashboard");
         }
       })
       .catch(() => {});
@@ -39,11 +40,11 @@ export default function AdminLoginPage() {
     setSuccessMessage("");
 
     if (!adminEmail.trim()) {
-      setErrorMessage("Please enter your admin email address.");
+      toast.error("Please enter your admin email address.");
       return;
     }
     if (!password) {
-      setErrorMessage("Please enter your admin password.");
+      toast.error("Please enter your admin password.");
       return;
     }
 
@@ -64,12 +65,12 @@ export default function AdminLoginPage() {
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        setErrorMessage(data.error || "Authentication failed. Please check your credentials.");
+        toast.error(data.error || "Authentication failed. Please check your credentials.");
         setIsLoading(false);
         return;
       }
 
-      setSuccessMessage("Authentication successful! Redirecting to dashboard...");
+      toast.success("Authentication successful! Welcome Admin.");
 
       try {
         localStorage.setItem("yet_admin_logged_in", "true");
@@ -80,8 +81,9 @@ export default function AdminLoginPage() {
       }
 
       setTimeout(() => {
-        router.push("/admin/dashboard");
-      }, 500);
+        setIsLoading(false);
+        window.location.replace("/admin/dashboard");
+      }, 400);
     } catch (err: unknown) {
       console.error("Login submission error:", err);
       setErrorMessage(

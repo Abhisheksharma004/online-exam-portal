@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { mockTestsData } from "@/data/mockTests";
 import { MockTest } from "@/types/exam";
+import { toast } from "@/components/ToastProvider";
 
 type NavSection =
   | "overview"
@@ -138,13 +139,8 @@ export default function AdminDashboardPage() {
   const [selectedCandidate, setSelectedCandidate] = useState<AspirantRecord | null>(null);
 
   // Toast Notification
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
   const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 3200);
+    toast.success(msg);
   };
 
   // Mock Aspirants
@@ -317,14 +313,13 @@ export default function AdminDashboardPage() {
     } catch {
       // safe fallback
     }
-    router.refresh();
-    router.push("/admin");
+    window.location.replace("/admin");
   };
 
   const handleCreateMockTest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) {
-      alert("Please enter a test title.");
+      toast.error("Please enter a test title.");
       return;
     }
 
@@ -1985,14 +1980,6 @@ export default function AdminDashboardPage() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Floating Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs font-bold py-2.5 px-3.5 rounded-md shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-4 duration-150">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          <span>{toastMessage}</span>
         </div>
       )}
     </div>
