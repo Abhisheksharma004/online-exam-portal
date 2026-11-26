@@ -472,39 +472,27 @@ export default function StudentDashboardPage() {
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
         <div className="w-full px-4 sm:px-6">
           <div className="flex items-center justify-between h-16">
-            {/* Left: Mobile Toggle, Brand & Desktop Collapse */}
+            {/* Left: Brand & Desktop Collapse */}
             <div className="flex items-center gap-2 sm:gap-3">
-              {/* Mobile Drawer Button */}
-              <button
-                type="button"
-                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                className="lg:hidden p-1.5 rounded-md text-gray-600 hover:text-red-600 hover:bg-red-50 border border-gray-200 cursor-pointer"
-                aria-label="Toggle Navigation Drawer"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              </button>
-
               {/* Brand Logo Link */}
-              <Link href="/" className="flex items-center gap-2.5 group">
-                <div className="w-8 h-8 rounded-md bg-red-600 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+              <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-red-600 p-1 sm:p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
                   <Image
                     src="/logo.png"
                     alt="Your Exams Test Logo"
                     width={28}
                     height={28}
                     priority
-                    className="w-5 h-5 object-contain brightness-0 invert"
+                    className="w-4 h-4 sm:w-5 sm:h-5 object-contain brightness-0 invert"
                   />
                 </div>
-                <div className="flex flex-col">
-                  <div className="text-sm sm:text-base font-black tracking-tight text-gray-900 leading-none">
+                <div className="flex flex-col min-w-0">
+                  <div className="text-xs sm:text-base font-black tracking-tight text-gray-900 leading-none truncate">
                     YOUR EXAMS TEST
                   </div>
-                  <div className="text-[10px] font-bold text-red-600 tracking-wider uppercase mt-1 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>Student Learning Portal</span>
+                  <div className="text-[9px] sm:text-[10px] font-bold text-red-600 tracking-wider uppercase mt-0.5 sm:mt-1 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                    <span className="truncate">Student Portal</span>
                   </div>
                 </div>
               </Link>
@@ -546,7 +534,16 @@ export default function StudentDashboardPage() {
             </div>
 
             {/* Right: Quick Actions & Profile */}
-            <div className="flex items-center gap-2 sm:gap-2.5">
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
+              {/* Mobile Compact Study Streak Badge (md:hidden) */}
+              <div
+                className="flex md:hidden items-center gap-1 px-2 py-1 rounded-md bg-red-50 border border-red-200 text-[11px] font-bold text-red-700 shrink-0"
+                title={`${studentProfile.streakDays} Days Study Streak`}
+              >
+                <span className="text-amber-500">⚡</span>
+                <span>{studentProfile.streakDays}d</span>
+              </div>
+
               {/* Notifications Dropdown */}
               <div className="relative">
                 <button
@@ -694,11 +691,32 @@ export default function StudentDashboardPage() {
       <div className="flex-1 flex w-full">
         {/* Left Vertical Sidebar (Desktop & Mobile Collapsible) */}
         <aside
-          className={`fixed lg:sticky top-16 z-30 h-[calc(100vh-4rem)] shrink-0 bg-white border-r border-slate-200 p-2.5 flex flex-col justify-between transition-all duration-200 ${
+          className={`fixed lg:sticky top-0 lg:top-16 z-50 lg:z-30 h-screen lg:h-[calc(100vh-4rem)] w-72 sm:w-80 lg:w-60 shrink-0 bg-white border-r border-slate-200 p-3 sm:p-2.5 flex flex-col justify-between transition-transform duration-200 ease-in-out shadow-2xl lg:shadow-none overflow-y-auto ${
             isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           } ${isCollapsed ? "lg:w-[68px]" : "lg:w-60"}`}
         >
           <div>
+            {/* Mobile Drawer Header: Candidate Profile & Close Button */}
+            <div className="lg:hidden pb-3 mb-2 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-red-600 to-red-800 text-white font-black text-xs flex items-center justify-center shadow-xs shrink-0">
+                  {studentProfile.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 text-xs truncate">{studentProfile.name}</div>
+                  <div className="text-[10px] text-red-600 font-semibold truncate">{studentProfile.targetExam}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(false)}
+                className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold cursor-pointer shrink-0"
+                aria-label="Close Navigation Drawer"
+              >
+                ✕
+              </button>
+            </div>
+
             <nav className="space-y-1 text-xs font-bold">
               {/* 1. Overview */}
               <button
@@ -1001,14 +1019,15 @@ export default function StudentDashboardPage() {
         {isSidebarOpen && (
           <div
             onClick={() => setIsSidebarOpen(false)}
-            className="fixed inset-0 bg-black/40 z-20 lg:hidden backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-xs transition-opacity"
+            aria-hidden="true"
           />
         )}
 
         {/* =========================================================================
             3. MAIN SCROLLABLE CONTENT AREA
         ========================================================================== */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+        <main className="flex-1 min-w-0 p-3.5 sm:p-5 lg:p-8 space-y-5 sm:space-y-6 pb-24 lg:pb-8">
           {/* -------------------------------------------------------------
               SECTION 1: OVERVIEW
           -------------------------------------------------------------- */}
@@ -1060,82 +1079,82 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* 4 Quick Stat Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {/* 1. Tests Attempted */}
-                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500">Tests Attempted</span>
-                    <div className="w-8 h-8 rounded-md bg-red-50 text-red-600 flex items-center justify-center">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">Tests Attempted</span>
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                       </svg>
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-2xl font-black text-slate-900">28 Tests</div>
-                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1">
-                      <span>↑ +4 tests this week</span>
-                      <span className="text-slate-400">|</span>
-                      <span className="text-slate-500">Avg 55m / test</span>
+                  <div className="mt-2 sm:mt-3">
+                    <div className="text-xl sm:text-2xl font-black text-slate-900">28 Tests</div>
+                    <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex flex-wrap items-center gap-1">
+                      <span>↑ +4 this week</span>
+                      <span className="text-slate-300 hidden sm:inline">|</span>
+                      <span className="text-slate-500 hidden sm:inline">Avg 55m</span>
                     </div>
                   </div>
                 </div>
 
                 {/* 2. Overall Accuracy */}
-                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500">Overall Accuracy</span>
-                    <div className="w-8 h-8 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">Overall Accuracy</span>
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-2xl font-black text-slate-900">86.4%</div>
-                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1">
-                      <span>↑ 3.2% vs last mock</span>
-                      <span className="text-slate-400">|</span>
-                      <span className="text-slate-500">Top 5% speed</span>
+                  <div className="mt-2 sm:mt-3">
+                    <div className="text-xl sm:text-2xl font-black text-slate-900">86.4%</div>
+                    <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex flex-wrap items-center gap-1">
+                      <span>↑ 3.2% vs last</span>
+                      <span className="text-slate-300 hidden sm:inline">|</span>
+                      <span className="text-slate-500 hidden sm:inline">Top 5% speed</span>
                     </div>
                   </div>
                 </div>
 
                 {/* 3. Latest All India Rank */}
-                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500">National Ranking</span>
-                    <div className="w-8 h-8 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">National Rank</span>
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                       </svg>
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-2xl font-black text-slate-900">AIR #142</div>
-                    <div className="text-[11px] font-semibold text-red-600 mt-0.5 flex items-center gap-1">
-                      <span>98.65th Percentile</span>
-                      <span className="text-slate-400">|</span>
-                      <span className="text-slate-500">14.8k Aspirants</span>
+                  <div className="mt-2 sm:mt-3">
+                    <div className="text-xl sm:text-2xl font-black text-slate-900">AIR #142</div>
+                    <div className="text-[10px] sm:text-[11px] font-semibold text-red-600 mt-0.5 flex flex-wrap items-center gap-1">
+                      <span>98.65%ile</span>
+                      <span className="text-slate-300 hidden sm:inline">|</span>
+                      <span className="text-slate-500 hidden sm:inline">14.8k Aspirants</span>
                     </div>
                   </div>
                 </div>
 
                 {/* 4. Active Pass Status */}
-                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500">Test Pass Status</span>
-                    <div className="w-8 h-8 rounded-md bg-purple-50 text-purple-600 flex items-center justify-center">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">Test Pass</span>
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
                       </svg>
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-lg font-black text-slate-900 truncate">1-Year Ultimate</div>
-                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                      <span>Valid till Dec 2026 (Active)</span>
+                  <div className="mt-2 sm:mt-3">
+                    <div className="text-base sm:text-lg font-black text-slate-900 truncate">1-Year Pass</div>
+                    <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1 truncate">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                      <span className="truncate">Active (Dec &apos;26)</span>
                     </div>
                   </div>
                 </div>
@@ -1246,7 +1265,65 @@ export default function StudentDashboardPage() {
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
+                {/* Mobile Touch Cards View (sm:hidden) */}
+                <div className="sm:hidden divide-y divide-slate-100">
+                  {attemptHistory.map((att) => (
+                    <div key={att.id} className="p-3.5 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-slate-900 text-xs leading-snug">{att.testTitle}</h4>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                              {att.category}
+                            </span>
+                            <span className="text-[10px] text-slate-400">{att.date}</span>
+                          </div>
+                        </div>
+                        <span className="shrink-0 px-2 py-0.5 rounded text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {att.accuracy}% Acc
+                        </span>
+                      </div>
+
+                      {/* Key Metric Highlights */}
+                      <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-center">
+                        <div>
+                          <span className="text-[9px] text-slate-400 uppercase font-semibold block">Score</span>
+                          <span className="text-xs font-black text-slate-900">{att.score}</span>
+                          <span className="text-[10px] text-slate-400">/{att.totalMarks}</span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] text-slate-400 uppercase font-semibold block">All India</span>
+                          <span className="text-xs font-black text-red-600">AIR #{att.airRank}</span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] text-slate-400 uppercase font-semibold block">Percentile</span>
+                          <span className="text-xs font-black text-blue-600">{att.percentile}%</span>
+                        </div>
+                      </div>
+
+                      {/* Touch Action Buttons */}
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedScorecard(att)}
+                          className="flex-1 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs text-center transition cursor-pointer shadow-2xs"
+                        >
+                          View Scorecard
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveSection("solutions")}
+                          className="flex-1 py-1.5 rounded-md border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs text-center transition cursor-pointer bg-white"
+                        >
+                          Solutions
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop & Tablet Table View (hidden sm:block) */}
+                <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-700">
                     <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px] tracking-wider">
                       <tr>
@@ -1433,6 +1510,37 @@ export default function StudentDashboardPage() {
                       Attempted ({attemptHistory.length})
                     </button>
                   </div>
+                </div>
+
+                {/* Mobile Sub-Filter Quick Pills */}
+                <div className="flex sm:hidden items-center gap-1.5 pt-1 text-xs font-bold overflow-x-auto scrollbar-none">
+                  <button
+                    type="button"
+                    onClick={() => setTestStatusFilter("all")}
+                    className={`px-3 py-1 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                      testStatusFilter === "all" ? "bg-slate-900 text-white shadow-2xs" : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    All Mocks
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTestStatusFilter("free")}
+                    className={`px-3 py-1 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                      testStatusFilter === "free" ? "bg-emerald-600 text-white shadow-2xs" : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    Free Mocks
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTestStatusFilter("attempted")}
+                    className={`px-3 py-1 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                      testStatusFilter === "attempted" ? "bg-red-600 text-white shadow-2xs" : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    Attempted ({attemptHistory.length})
+                  </button>
                 </div>
               </div>
 
@@ -1630,7 +1738,49 @@ export default function StudentDashboardPage() {
                   </span>
                 </div>
 
-                <div className="overflow-x-auto">
+                {/* Mobile Leaderboard Cards View (sm:hidden) */}
+                <div className="sm:hidden divide-y divide-slate-100">
+                  {liveLeaderboard.map((user) => (
+                    <div
+                      key={user.rank}
+                      className={`p-3.5 flex items-center justify-between gap-3 ${
+                        user.isYou ? "bg-red-50/70 border-l-4 border-red-600" : ""
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 font-black text-xs text-slate-800 flex items-center justify-center shrink-0 border border-slate-200">
+                          {user.rank === 1 && "🥇"}
+                          {user.rank === 2 && "🥈"}
+                          {user.rank === 3 && "🥉"}
+                          {user.rank > 3 && `#${user.rank}`}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 text-xs truncate flex items-center gap-1.5">
+                            <span>{user.name}</span>
+                            {user.isYou && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-red-600 text-white font-black">
+                                You
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {user.state} • {user.time}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="font-black text-slate-900 text-xs">{user.score} pts</div>
+                        <span className="inline-block text-[10px] font-bold text-emerald-600">
+                          {user.accuracy} Acc
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop & Tablet Leaderboard Table View (hidden sm:block) */}
+                <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-700">
                     <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px] tracking-wider">
                       <tr>
@@ -2230,72 +2380,75 @@ export default function StudentDashboardPage() {
       </div>
 
       {/* =========================================================================
-          4. MODAL: SCORECARD PREVIEW
+          4. MODAL: SCORECARD PREVIEW (Responsive Mobile Bottom-Sheet & Desktop Dialog)
       ========================================================================== */}
       {selectedScorecard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-100">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-gradient-to-r from-red-600 to-red-800 text-white flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-white/20">
-                  Detailed Attempt Scorecard
-                </span>
-                <h3 className="text-base sm:text-lg font-black mt-1">
-                  {selectedScorecard.testTitle}
-                </h3>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-100">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl border-t sm:border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] sm:max-h-[85vh] overflow-hidden flex flex-col animate-in slide-in-from-bottom sm:zoom-in-95 duration-150">
+            {/* Modal Header with Mobile Drag Bar */}
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-red-600 to-red-800 text-white shrink-0">
+              <div className="w-10 h-1 bg-white/40 rounded-full mx-auto mb-2.5 sm:hidden"></div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-white/20">
+                    Detailed Attempt Scorecard
+                  </span>
+                  <h3 className="text-base sm:text-lg font-black mt-1">
+                    {selectedScorecard.testTitle}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedScorecard(null)}
+                  className="w-8 h-8 rounded-md bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm cursor-pointer shrink-0"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedScorecard(null)}
-                className="w-8 h-8 rounded-md bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm cursor-pointer"
-              >
-                ✕
-              </button>
             </div>
 
-            {/* Scorecard Body */}
-            <div className="p-5 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto text-xs">
+            {/* Scorecard Body (Scrollable) */}
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto text-xs flex-1">
               {/* Quick Summary Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-center">
+                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Total Marks</div>
-                  <div className="text-lg font-black text-red-600 mt-0.5">
+                  <div className="text-base sm:text-lg font-black text-red-600 mt-0.5">
                     {selectedScorecard.score} / {selectedScorecard.totalMarks}
                   </div>
                 </div>
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Accuracy</div>
-                  <div className="text-lg font-black text-emerald-600 mt-0.5">
+                  <div className="text-base sm:text-lg font-black text-emerald-600 mt-0.5">
                     {selectedScorecard.accuracy}%
                   </div>
                 </div>
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">All India Rank</div>
-                  <div className="text-lg font-black text-slate-900 mt-0.5">
+                  <div className="text-base sm:text-lg font-black text-slate-900 mt-0.5">
                     #{selectedScorecard.airRank}
                   </div>
                 </div>
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Percentile</div>
-                  <div className="text-lg font-black text-blue-600 mt-0.5">
+                  <div className="text-base sm:text-lg font-black text-blue-600 mt-0.5">
                     {selectedScorecard.percentile}%
                   </div>
                 </div>
               </div>
 
               {/* Questions Stats */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
                 <div className="flex items-center gap-1.5 text-emerald-700 font-bold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
                   <span>Correct: {selectedScorecard.correctCount}</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-red-700 font-bold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span>
                   <span>Incorrect: {selectedScorecard.incorrectCount}</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
                   <span>Unattempted: {selectedScorecard.unattemptedCount}</span>
                 </div>
                 <div className="text-slate-600 font-bold">
@@ -2306,8 +2459,8 @@ export default function StudentDashboardPage() {
               {/* Subject Breakdown Table */}
               <div>
                 <h4 className="font-bold text-slate-900 mb-2">Subject-Wise Marks vs Topper</h4>
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <table className="w-full text-left text-xs">
+                <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                  <table className="w-full text-left text-xs min-w-[340px]">
                     <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
                       <tr>
                         <th className="py-2.5 px-3">Subject</th>
@@ -2331,16 +2484,16 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-2">
+              <div className="pt-2 flex items-center justify-end gap-2 pb-2 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedScorecard(null);
                     setActiveSection("solutions");
                   }}
-                  className="px-4 py-2 rounded-md bg-red-600 text-white font-bold text-xs hover:bg-red-700 cursor-pointer"
+                  className="px-4 py-2 rounded-md bg-red-600 text-white font-bold text-xs hover:bg-red-700 cursor-pointer shadow-xs"
                 >
-                  View Question Solutions
+                  View Solutions
                 </button>
                 <button
                   type="button"
@@ -2356,30 +2509,34 @@ export default function StudentDashboardPage() {
       )}
 
       {/* =========================================================================
-          5. MODAL: START MOCK TEST CONFIRMATION
+          5. MODAL: START MOCK TEST CONFIRMATION (Responsive Mobile Bottom-Sheet & Desktop Dialog)
       ========================================================================== */}
       {testToStart && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-100">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-150">
-            <div className="p-4 sm:p-5 bg-gradient-to-r from-red-600 to-red-800 text-white flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-white/20">
-                  Ready to Start CBT Exam
-                </span>
-                <h3 className="text-base font-black mt-1">
-                  {testToStart.title}
-                </h3>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-100">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl border-t sm:border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] sm:max-h-[85vh] overflow-hidden flex flex-col animate-in slide-in-from-bottom sm:zoom-in-95 duration-150">
+            {/* Modal Header with Mobile Drag Bar */}
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-red-600 to-red-800 text-white shrink-0">
+              <div className="w-10 h-1 bg-white/40 rounded-full mx-auto mb-2.5 sm:hidden"></div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-white/20">
+                    Ready to Start CBT Exam
+                  </span>
+                  <h3 className="text-base font-black mt-1">
+                    {testToStart.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTestToStart(null)}
+                  className="w-8 h-8 rounded-md bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm cursor-pointer shrink-0"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setTestToStart(null)}
-                className="w-8 h-8 rounded-md bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm cursor-pointer"
-              >
-                ✕
-              </button>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-4 text-xs">
+            <div className="p-4 sm:p-6 space-y-4 text-xs overflow-y-auto flex-1">
               <div className="grid grid-cols-3 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-center">
                 <div>
                   <div className="text-[10px] text-slate-400 uppercase font-semibold">Questions</div>
@@ -2407,7 +2564,7 @@ export default function StudentDashboardPage() {
                 </ul>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2.5">
+              <div className="pt-2 flex items-center justify-end gap-2.5 pb-2 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setTestToStart(null)}
@@ -2433,6 +2590,151 @@ export default function StudentDashboardPage() {
           </div>
         </div>
       )}
+      {/* =========================================================================
+          5. NATIVE APP-LIKE BOTTOM NAVIGATION BAR (Mobile & Tablet: lg:hidden)
+          - Provides instantaneous 1-tap navigation across core student sections
+          - Styled identically to modern mobile exam apps (Testbook, Adda247, Unacademy)
+      ========================================================================== */}
+      <nav
+        aria-label="Mobile Bottom App Navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-2 py-1.5"
+      >
+        <div className="flex items-center justify-around max-w-lg mx-auto">
+          {/* Tab 1: Overview */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection("overview");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors cursor-pointer min-w-[54px] ${
+              activeSection === "overview"
+                ? "text-red-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <div className="relative">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={activeSection === "overview" ? 2.5 : 2}
+                  d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
+                />
+              </svg>
+              {activeSection === "overview" && (
+                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
+              )}
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Overview</span>
+          </button>
+
+          {/* Tab 2: Tests */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection("my-tests");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors cursor-pointer min-w-[54px] relative ${
+              activeSection === "my-tests"
+                ? "text-red-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <div className="relative">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={activeSection === "my-tests" ? 2.5 : 2}
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                />
+              </svg>
+              <span className="absolute -top-1.5 -right-2 px-1 rounded-full bg-red-600 text-white text-[9px] font-black leading-none py-0.5">
+                {mockTestsData.length}
+              </span>
+              {activeSection === "my-tests" && (
+                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
+              )}
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Mock Tests</span>
+          </button>
+
+          {/* Tab 3: Live CBT */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection("live-cbt");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors cursor-pointer min-w-[54px] relative ${
+              activeSection === "live-cbt"
+                ? "text-red-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <div className="relative">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={activeSection === "live-cbt" ? 2.5 : 2}
+                  d="M13 10V3L4 14h7v7l9-11h-7z"
+                />
+              </svg>
+              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              {activeSection === "live-cbt" && (
+                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
+              )}
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Live CBT</span>
+          </button>
+
+          {/* Tab 4: Analytics */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection("analytics");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors cursor-pointer min-w-[54px] ${
+              activeSection === "analytics"
+                ? "text-red-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <div className="relative">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={activeSection === "analytics" ? 2.5 : 2}
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                />
+              </svg>
+              {activeSection === "analytics" && (
+                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
+              )}
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Analytics</span>
+          </button>
+
+          {/* Tab 5: Menu / Drawer */}
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(true)}
+            className="flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors cursor-pointer min-w-[54px] text-slate-500 hover:text-slate-800 font-medium"
+          >
+            <div className="relative">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Menu</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }
