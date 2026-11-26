@@ -69,10 +69,36 @@ export default function StudentDashboardPage() {
   const [studentProfile, setStudentProfile] = useState({
     name: "Aspirant",
     email: "aspirant@yourexamstest.com",
+    phone: "",
     targetExam: "SSC CGL & Railway NTPC",
     passTier: "1-Year Ultimate Pass",
     streakDays: 14,
     airGoal: 200,
+    isProfileCompleted: false,
+    highestQualification: "",
+    streamSpecialization: "",
+    collegeUniversity: "",
+    passingYear: "2024",
+    scorePercentage: "",
+    addressLine: "",
+    city: "",
+    state: "Delhi",
+    pincode: "",
+  });
+
+  // Complete Profile Modal & Form State
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    highestQualification: "Bachelor's Degree (Graduation)",
+    streamSpecialization: "",
+    collegeUniversity: "",
+    passingYear: "2024",
+    scorePercentage: "",
+    addressLine: "",
+    city: "",
+    state: "Delhi",
+    pincode: "",
   });
 
   // Tests Search & Filter
@@ -103,12 +129,19 @@ export default function StudentDashboardPage() {
         const cachedName = localStorage.getItem("yet_student_name");
         const cachedEmail = localStorage.getItem("yet_student_email");
         const cachedTarget = localStorage.getItem("yet_student_target");
+        const cachedCompleted = localStorage.getItem("yet_student_profile_completed");
+        const cachedCity = localStorage.getItem("yet_student_city");
+        const cachedState = localStorage.getItem("yet_student_state");
+
         if (cachedName && isMounted) {
           setStudentProfile((prev) => ({
             ...prev,
             name: cachedName,
             email: cachedEmail || prev.email,
             targetExam: cachedTarget || prev.targetExam,
+            isProfileCompleted: cachedCompleted === "true",
+            city: cachedCity || prev.city,
+            state: cachedState || prev.state,
           }));
         }
       } catch {
@@ -131,18 +164,45 @@ export default function StudentDashboardPage() {
         clearTimeout(timeoutTimer);
         if (!isMounted) return;
         if (data && data.authenticated && data.user) {
+          const isComp = Boolean(data.user.isProfileCompleted);
           setStudentProfile((prev) => ({
             ...prev,
             name: data.user.name || prev.name,
             email: data.user.email || prev.email,
+            phone: data.user.phone || prev.phone,
             targetExam: data.user.targetExam || prev.targetExam,
             passTier: data.user.passTier || prev.passTier,
+            isProfileCompleted: isComp,
+            highestQualification: data.user.highestQualification || prev.highestQualification,
+            streamSpecialization: data.user.streamSpecialization || prev.streamSpecialization,
+            collegeUniversity: data.user.collegeUniversity || prev.collegeUniversity,
+            passingYear: data.user.passingYear || prev.passingYear,
+            scorePercentage: data.user.scorePercentage || prev.scorePercentage,
+            addressLine: data.user.addressLine || prev.addressLine,
+            city: data.user.city || prev.city,
+            state: data.user.state || prev.state,
+            pincode: data.user.pincode || prev.pincode,
           }));
+
+          setProfileForm((prev) => ({
+            ...prev,
+            highestQualification: data.user.highestQualification || prev.highestQualification,
+            streamSpecialization: data.user.streamSpecialization || prev.streamSpecialization,
+            collegeUniversity: data.user.collegeUniversity || prev.collegeUniversity,
+            passingYear: data.user.passingYear || prev.passingYear,
+            scorePercentage: data.user.scorePercentage || prev.scorePercentage,
+            addressLine: data.user.addressLine || prev.addressLine,
+            city: data.user.city || prev.city,
+            state: data.user.state || prev.state,
+            pincode: data.user.pincode || prev.pincode,
+          }));
+
           try {
             localStorage.setItem("yet_student_name", data.user.name);
             localStorage.setItem("yet_student_email", data.user.email);
             if (data.user.phone) localStorage.setItem("yet_student_phone", data.user.phone);
             if (data.user.targetExam) localStorage.setItem("yet_student_target", data.user.targetExam);
+            if (isComp) localStorage.setItem("yet_student_profile_completed", "true");
           } catch {
             // safe fallback
           }
@@ -431,6 +491,87 @@ export default function StudentDashboardPage() {
     window.location.replace("/login");
   };
 
+  // Complete Profile Handler (Educational & Address submission)
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!profileForm.highestQualification) {
+      toast.error("Please select your highest educational qualification.");
+      return;
+    }
+    if (!profileForm.streamSpecialization.trim()) {
+      toast.error("Please enter your stream or specialization.");
+      return;
+    }
+    if (!profileForm.collegeUniversity.trim()) {
+      toast.error("Please enter your College / University / Board name.");
+      return;
+    }
+    if (!profileForm.addressLine.trim()) {
+      toast.error("Please enter your address.");
+      return;
+    }
+    if (!profileForm.city.trim()) {
+      toast.error("Please enter your city / district.");
+      return;
+    }
+    if (!profileForm.state.trim()) {
+      toast.error("Please select your state.");
+      return;
+    }
+    if (!profileForm.pincode.trim() || profileForm.pincode.trim().length < 6) {
+      toast.error("Please enter a valid 6-digit PIN code.");
+      return;
+    }
+
+    setIsSavingProfile(true);
+
+    try {
+      const res = await fetch("/api/student/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profileForm),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.error || "Failed to update profile details. Please try again.");
+        setIsSavingProfile(false);
+        return;
+      }
+
+      setStudentProfile((prev) => ({
+        ...prev,
+        isProfileCompleted: true,
+        highestQualification: profileForm.highestQualification,
+        streamSpecialization: profileForm.streamSpecialization,
+        collegeUniversity: profileForm.collegeUniversity,
+        passingYear: profileForm.passingYear,
+        scorePercentage: profileForm.scorePercentage,
+        addressLine: profileForm.addressLine,
+        city: profileForm.city,
+        state: profileForm.state,
+        pincode: profileForm.pincode,
+      }));
+
+      try {
+        localStorage.setItem("yet_student_profile_completed", "true");
+        localStorage.setItem("yet_student_city", profileForm.city);
+        localStorage.setItem("yet_student_state", profileForm.state);
+      } catch {
+        // safe fallback
+      }
+
+      setIsSavingProfile(false);
+      setIsProfileModalOpen(false);
+      toast.success("Profile completed successfully! 🎓 All India rank eligibility unlocked.");
+    } catch (err: unknown) {
+      console.error("Profile save error:", err);
+      toast.error("Failed to connect to server. Please try again.");
+      setIsSavingProfile(false);
+    }
+  };
+
   // Filtered Mock Tests
   const filteredTests = mockTestsData.filter((test) => {
     const matchesCategory = testCategory === "ALL" || test.category === testCategory;
@@ -517,6 +658,19 @@ export default function StudentDashboardPage() {
 
             {/* Right: Quick Actions & Profile */}
             <div className="flex items-center gap-1.5 sm:gap-2.5">
+              {/* Profile Completion Warning Pill (visible until profile completed) */}
+              {!studentProfile.isProfileCompleted && (
+                <button
+                  type="button"
+                  onClick={() => setIsProfileModalOpen(true)}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 transition cursor-pointer shrink-0 shadow-2xs"
+                  title="Complete Educational and Address details"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                  <span>Complete Profile</span>
+                </button>
+              )}
+
               {/* Mobile Compact Study Streak Badge (md:hidden) */}
               <div
                 className="flex md:hidden items-center gap-1 px-2 py-1 rounded-md bg-red-50 border border-red-200 text-[11px] font-bold text-red-700 shrink-0"
@@ -1010,6 +1164,50 @@ export default function StudentDashboardPage() {
             3. MAIN SCROLLABLE CONTENT AREA
         ========================================================================== */}
         <main className="flex-1 min-w-0 p-3.5 sm:p-5 lg:p-8 space-y-5 sm:space-y-6 pb-24 lg:pb-8">
+          {/* =========================================================================
+              COMPLETE PROFILE ALERT BANNER
+              - Persistently displays until the student completes Educational & Address details
+              - Clicking "Complete Profile Now" triggers the responsive modal popup
+          ========================================================================== */}
+          {!studentProfile.isProfileCompleted && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5 shadow-xs transition-all">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-200/70 text-amber-900">
+                        Profile Incomplete
+                      </span>
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                      Complete Your Profile
+                    </h3>
+                    <p className="text-xs text-slate-600 max-w-xl">
+                      Please submit your educational and address details to complete your student profile.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => setIsProfileModalOpen(true)}
+                    className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-2 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    <span>Complete Profile</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           {/* -------------------------------------------------------------
               SECTION 1: OVERVIEW
           -------------------------------------------------------------- */}
@@ -2319,6 +2517,41 @@ export default function StudentDashboardPage() {
                     </button>
                   </div>
                 </form>
+
+                {/* Educational & Address Details Summary Card */}
+                <div className="mt-6 pt-5 border-t border-slate-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-slate-900">Educational &amp; Residential Address</h3>
+                        {studentProfile.isProfileCompleted ? (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase">
+                            Verified ✓
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200 uppercase">
+                            Incomplete ⚠️
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {studentProfile.isProfileCompleted
+                          ? `${studentProfile.highestQualification || "Graduation"} • ${studentProfile.city || "Delhi"}, ${studentProfile.state || "Delhi"}`
+                          : "Educational qualifications and residential address details are missing."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsProfileModalOpen(true)}
+                      className="px-3.5 py-2 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer self-start sm:self-auto flex items-center gap-1.5"
+                    >
+                      <span>{studentProfile.isProfileCompleted ? "Edit Qualifications & Address" : "Complete Profile Now"}</span>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Security & Active Session Card */}
@@ -2569,6 +2802,258 @@ export default function StudentDashboardPage() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          6. MODAL: COMPLETE STUDENT PROFILE (Educational & Address Details)
+      ========================================================================== */}
+      {isProfileModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-100">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl border border-slate-200 shadow-xl w-full max-w-xl max-h-[92vh] sm:max-h-[85vh] overflow-hidden flex flex-col animate-in slide-in-from-bottom sm:zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Complete Profile</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Enter your education and address details</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(false)}
+                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center text-sm cursor-pointer transition"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Body: Scrollable Form */}
+            <form onSubmit={handleSaveProfile} className="p-5 space-y-5 overflow-y-auto flex-1 text-xs">
+              {/* Section 1: Education */}
+              <div className="space-y-3">
+                <div className="border-b border-slate-100 pb-1.5">
+                  <h4 className="font-semibold text-slate-800 text-xs uppercase tracking-wider">
+                    Education Details
+                  </h4>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="font-medium text-slate-700 block">
+                      Qualification <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={profileForm.highestQualification}
+                      onChange={(e) => setProfileForm({ ...profileForm, highestQualification: e.target.value })}
+                      className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none cursor-pointer transition"
+                      required
+                    >
+                      <option value="10th Standard (Matriculation)">10th Standard</option>
+                      <option value="12th Standard / Intermediate (10+2)">12th Standard / Intermediate</option>
+                      <option value="Diploma / Polytechnic">Diploma</option>
+                      <option value="Bachelor's Degree (Graduation)">Graduation (Bachelor&apos;s)</option>
+                      <option value="Master's Degree (Post-Graduation)">Post-Graduation (Master&apos;s)</option>
+                      <option value="Doctorate / Ph.D">Doctorate / Ph.D</option>
+                      <option value="Other Certification Course">Other</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-medium text-slate-700 block">
+                      Stream / Specialization <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Science, Arts, Commerce"
+                      value={profileForm.streamSpecialization}
+                      onChange={(e) => setProfileForm({ ...profileForm, streamSpecialization: e.target.value })}
+                      className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none transition placeholder:text-slate-400"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="font-medium text-slate-700 block">
+                      College / School / Board <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="College or board name"
+                      value={profileForm.collegeUniversity}
+                      onChange={(e) => setProfileForm({ ...profileForm, collegeUniversity: e.target.value })}
+                      className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none transition placeholder:text-slate-400"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-medium text-slate-700 block">
+                      Passing Year <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={profileForm.passingYear}
+                      onChange={(e) => setProfileForm({ ...profileForm, passingYear: e.target.value })}
+                      className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none cursor-pointer transition"
+                      required
+                    >
+                      {["2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019", "2018", "2017 & Earlier"].map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-medium text-slate-700 block">
+                      Percentage / CGPA <span className="text-slate-400 text-[10px]">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 75% or 8.0"
+                      value={profileForm.scorePercentage}
+                      onChange={(e) => setProfileForm({ ...profileForm, scorePercentage: e.target.value })}
+                      className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none transition placeholder:text-slate-400"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Address */}
+              <div className="space-y-3 pt-1">
+                <div className="border-b border-slate-100 pb-1.5">
+                  <h4 className="font-semibold text-slate-800 text-xs uppercase tracking-wider">
+                    Address Details
+                  </h4>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="font-medium text-slate-700 block">
+                      Address <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="House no., street, locality"
+                      value={profileForm.addressLine}
+                      onChange={(e) => setProfileForm({ ...profileForm, addressLine: e.target.value })}
+                      className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none transition placeholder:text-slate-400"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="font-medium text-slate-700 block">
+                        City <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="City"
+                        value={profileForm.city}
+                        onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })}
+                        className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none transition placeholder:text-slate-400"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="font-medium text-slate-700 block">
+                        State <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={profileForm.state}
+                        onChange={(e) => setProfileForm({ ...profileForm, state: e.target.value })}
+                        className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none cursor-pointer transition"
+                        required
+                      >
+                        {[
+                          "Andhra Pradesh",
+                          "Arunachal Pradesh",
+                          "Assam",
+                          "Bihar",
+                          "Chandigarh",
+                          "Chhattisgarh",
+                          "Delhi (NCT)",
+                          "Goa",
+                          "Gujarat",
+                          "Haryana",
+                          "Himachal Pradesh",
+                          "Jammu & Kashmir",
+                          "Jharkhand",
+                          "Karnataka",
+                          "Kerala",
+                          "Madhya Pradesh",
+                          "Maharashtra",
+                          "Manipur",
+                          "Meghalaya",
+                          "Mizoram",
+                          "Nagaland",
+                          "Odisha",
+                          "Punjab",
+                          "Rajasthan",
+                          "Sikkim",
+                          "Tamil Nadu",
+                          "Telangana",
+                          "Tripura",
+                          "Uttar Pradesh",
+                          "Uttarakhand",
+                          "West Bengal",
+                          "Other Union Territory",
+                        ].map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="font-medium text-slate-700 block">
+                        PIN Code <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        placeholder="PIN Code"
+                        value={profileForm.pincode}
+                        onChange={(e) => setProfileForm({ ...profileForm, pincode: e.target.value.replace(/\D/g, "") })}
+                        className="w-full bg-slate-50/50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 text-xs font-normal text-slate-900 outline-none transition placeholder:text-slate-400"
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsProfileModalOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs cursor-pointer transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium text-xs shadow-xs transition flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {isSavingProfile ? (
+                    <>
+                      <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                      </svg>
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <span>Save Profile</span>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

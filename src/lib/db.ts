@@ -89,10 +89,44 @@ export async function initDb(): Promise<void> {
       target_exam VARCHAR(100) NOT NULL DEFAULT 'SSC CGL',
       password_hash VARCHAR(255) NOT NULL,
       pass_tier VARCHAR(50) NOT NULL DEFAULT 'Free Starter',
+      is_profile_completed BOOLEAN DEFAULT FALSE,
+      highest_qualification VARCHAR(100) DEFAULT NULL,
+      stream_specialization VARCHAR(100) DEFAULT NULL,
+      college_university VARCHAR(191) DEFAULT NULL,
+      passing_year VARCHAR(10) DEFAULT NULL,
+      score_percentage VARCHAR(20) DEFAULT NULL,
+      address_line VARCHAR(255) DEFAULT NULL,
+      city VARCHAR(100) DEFAULT NULL,
+      state VARCHAR(100) DEFAULT NULL,
+      pincode VARCHAR(10) DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
+
+  // Migrate existing students table if created earlier without profile fields
+  try {
+    const [cols] = await pool.query<mysql.RowDataPacket[]>(
+      "SHOW COLUMNS FROM students LIKE 'is_profile_completed'"
+    );
+    if (!cols || cols.length === 0) {
+      await pool.query(`
+        ALTER TABLE students
+        ADD COLUMN is_profile_completed BOOLEAN DEFAULT FALSE,
+        ADD COLUMN highest_qualification VARCHAR(100) DEFAULT NULL,
+        ADD COLUMN stream_specialization VARCHAR(100) DEFAULT NULL,
+        ADD COLUMN college_university VARCHAR(191) DEFAULT NULL,
+        ADD COLUMN passing_year VARCHAR(10) DEFAULT NULL,
+        ADD COLUMN score_percentage VARCHAR(20) DEFAULT NULL,
+        ADD COLUMN address_line VARCHAR(255) DEFAULT NULL,
+        ADD COLUMN city VARCHAR(100) DEFAULT NULL,
+        ADD COLUMN state VARCHAR(100) DEFAULT NULL,
+        ADD COLUMN pincode VARCHAR(10) DEFAULT NULL;
+      `);
+    }
+  } catch (migErr) {
+    console.warn("Student table column check/migration notice:", migErr);
+  }
 
   // 3. Seed requested Admin User
   const defaultEmail = "jyotiinfotech.04@gmail.com";

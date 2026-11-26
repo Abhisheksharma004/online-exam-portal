@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPool } from "@/lib/db";
+import { getPool, initDb } from "@/lib/db";
 import mysql from "mysql2/promise";
 
 export async function GET(request: NextRequest) {
@@ -35,14 +35,20 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    try {
+      await initDb();
+    } catch {
+      // safe fallback
+    }
+
     const pool = await getPool();
     let query =
-      "SELECT id, name, email, phone, target_exam, pass_tier, created_at FROM students WHERE id = ? LIMIT 1";
+      "SELECT id, name, email, phone, target_exam, pass_tier, is_profile_completed, highest_qualification, stream_specialization, college_university, passing_year, score_percentage, address_line, city, state, pincode, created_at FROM students WHERE id = ? LIMIT 1";
     let params: (string | number)[] = [tokenData.studentId!];
 
     if (!tokenData.studentId && tokenData.email) {
       query =
-        "SELECT id, name, email, phone, target_exam, pass_tier, created_at FROM students WHERE LOWER(email) = ? LIMIT 1";
+        "SELECT id, name, email, phone, target_exam, pass_tier, is_profile_completed, highest_qualification, stream_specialization, college_university, passing_year, score_percentage, address_line, city, state, pincode, created_at FROM students WHERE LOWER(email) = ? LIMIT 1";
       params = [tokenData.email.toLowerCase()];
     }
 
@@ -66,6 +72,16 @@ export async function GET(request: NextRequest) {
         phone: student.phone,
         targetExam: student.target_exam,
         passTier: student.pass_tier || "Free Starter",
+        isProfileCompleted: Boolean(student.is_profile_completed),
+        highestQualification: student.highest_qualification || "",
+        streamSpecialization: student.stream_specialization || "",
+        collegeUniversity: student.college_university || "",
+        passingYear: student.passing_year || "",
+        scorePercentage: student.score_percentage || "",
+        addressLine: student.address_line || "",
+        city: student.city || "",
+        state: student.state || "",
+        pincode: student.pincode || "",
         createdAt: student.created_at,
       },
     });
