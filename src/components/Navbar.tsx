@@ -230,6 +230,16 @@ export default function Navbar({
                     </div>
 
                     <div className="pt-2.5 space-y-1">
+                      <Link
+                        href="/login/dashboard"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex items-center gap-2 p-2 rounded-md bg-red-50 hover:bg-red-100 text-xs font-bold text-red-700 transition cursor-pointer"
+                      >
+                        <svg className="w-4 h-4 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                        </svg>
+                        <span>Student Dashboard</span>
+                      </Link>
                       <a
                         href="#mock-tests"
                         onClick={(e) => {
@@ -443,30 +453,39 @@ export default function Navbar({
                 Student Login Portal
               </Link>
             ) : (
-              <div className="flex items-center justify-between p-3 rounded-lg bg-red-50 border border-red-200">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-md bg-red-600 text-white flex items-center justify-center text-xs font-black uppercase">
-                    {userName.charAt(0)}
-                  </span>
-                  <div className="text-xs">
-                    <span className="font-bold text-gray-900 block truncate max-w-[140px]">
-                      {userName}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-red-50 border border-red-200">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-md bg-red-600 text-white flex items-center justify-center text-xs font-black uppercase">
+                      {userName.charAt(0)}
                     </span>
-                    <span className="text-[10px] text-emerald-600 font-semibold">Active Aspirant</span>
+                    <div className="text-xs">
+                      <span className="font-bold text-gray-900 block truncate max-w-[140px]">
+                        {userName}
+                      </span>
+                      <span className="text-[10px] text-emerald-600 font-semibold">Active Aspirant</span>
+                    </div>
                   </div>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onLogout();
+                      }}
+                      className="text-xs text-red-600 font-bold hover:underline cursor-pointer"
+                    >
+                      Sign Out
+                    </button>
+                  )}
                 </div>
-                {onLogout && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onLogout();
-                    }}
-                    className="text-xs text-red-600 font-bold hover:underline cursor-pointer"
-                  >
-                    Sign Out
-                  </button>
-                )}
+                <Link
+                  href="/login/dashboard"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full py-2 px-3 text-center text-xs font-bold text-red-700 bg-red-100/70 hover:bg-red-100 rounded-md border border-red-200 block transition"
+                >
+                  Go to Student Dashboard →
+                </Link>
               </div>
             )}
 

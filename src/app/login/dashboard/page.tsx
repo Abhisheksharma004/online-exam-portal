@@ -1,0 +1,2335 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { mockTestsData } from "@/data/mockTests";
+import { MockTest } from "@/types/exam";
+
+type StudentNavSection =
+  | "overview"
+  | "my-tests"
+  | "live-cbt"
+  | "analytics"
+  | "solutions"
+  | "bookmarks"
+  | "subscription"
+  | "settings";
+
+interface AttemptRecord {
+  id: string;
+  testId: string;
+  testTitle: string;
+  category: string;
+  date: string;
+  score: number;
+  totalMarks: number;
+  accuracy: number;
+  percentile: number;
+  airRank: number;
+  totalCandidates: number;
+  timeSpentMinutes: number;
+  correctCount: number;
+  incorrectCount: number;
+  unattemptedCount: number;
+  subjectBreakdown: {
+    subject: string;
+    score: string;
+    accuracy: string;
+    topperScore: string;
+  }[];
+}
+
+interface BilingualQuestion {
+  id: string;
+  subject: string;
+  topic: string;
+  exam: string;
+  difficulty: "Easy" | "Moderate" | "Hard";
+  questionEn: string;
+  questionHi: string;
+  optionsEn: string[];
+  optionsHi: string[];
+  correctOption: number;
+  userSelectedOption?: number;
+  explanationEn: string;
+  explanationHi: string;
+}
+
+export default function StudentDashboardPage() {
+  const router = useRouter();
+
+  // Navigation State
+  const [activeSection, setActiveSection] = useState<StudentNavSection>("overview");
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  // Student Profile State
+  const [studentProfile, setStudentProfile] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cachedName = localStorage.getItem("yet_student_name");
+        if (cachedName) {
+          return {
+            name: cachedName,
+            email: `${cachedName.toLowerCase().replace(/[^a-z0-9]/g, "")}@gmail.com`,
+            targetExam: "SSC CGL & Railway NTPC",
+            passTier: "1-Year Ultimate Pass",
+            streakDays: 14,
+            airGoal: 200,
+          };
+        }
+      } catch {
+        // fallback
+      }
+    }
+    return {
+      name: "Pooja Sharma",
+      email: "pooja.sharma2026@gmail.com",
+      targetExam: "SSC CGL & Railway NTPC",
+      passTier: "1-Year Ultimate Pass",
+      streakDays: 14,
+      airGoal: 200,
+    };
+  });
+
+  // Tests Search & Filter
+  const [testCategory, setTestCategory] = useState("ALL");
+  const [testSearch, setTestSearch] = useState("");
+  const [testStatusFilter, setTestStatusFilter] = useState<"all" | "free" | "attempted">("all");
+
+  // Modals & Interactive States
+  const [selectedScorecard, setSelectedScorecard] = useState<AttemptRecord | null>(null);
+  const [testToStart, setTestToStart] = useState<MockTest | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [selectedSolutionSubject, setSelectedSolutionSubject] = useState("ALL");
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([
+    "QB-QA-101",
+    "QB-RE-204",
+  ]);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3200);
+  };
+
+  // Sync profile if changed in localStorage across tabs
+  useEffect(() => {
+    const handleStorage = () => {
+      try {
+        const cached = localStorage.getItem("yet_student_name");
+        if (cached) {
+          setStudentProfile((prev) => ({
+            ...prev,
+            name: cached,
+            email: `${cached.toLowerCase().replace(/[^a-z0-9]/g, "")}@gmail.com`,
+          }));
+        }
+      } catch {
+        // safe fallback
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  // Attempt History Records
+  const [attemptHistory] = useState<AttemptRecord[]>([
+    {
+      id: "ATT-8901",
+      testId: "ssc-cgl-01",
+      testTitle: "SSC CGL 2026 Tier-1 : Full Length Mock Test 01",
+      category: "SSC",
+      date: "Today, 11:30 AM",
+      score: 164.5,
+      totalMarks: 200,
+      accuracy: 88.4,
+      percentile: 98.65,
+      airRank: 142,
+      totalCandidates: 14820,
+      timeSpentMinutes: 54,
+      correctCount: 84,
+      incorrectCount: 11,
+      unattemptedCount: 5,
+      subjectBreakdown: [
+        { subject: "Quantitative Aptitude", score: "44.0 / 50", accuracy: "91%", topperScore: "48.5 / 50" },
+        { subject: "Reasoning Ability", score: "47.5 / 50", accuracy: "96%", topperScore: "50.0 / 50" },
+        { subject: "English Comprehension", score: "42.0 / 50", accuracy: "86%", topperScore: "47.0 / 50" },
+        { subject: "General Awareness", score: "31.0 / 50", accuracy: "74%", topperScore: "41.0 / 50" },
+      ],
+    },
+    {
+      id: "ATT-8842",
+      testId: "rrb-ntpc-01",
+      testTitle: "RRB NTPC CBT-1 : All India Live Mega Mock",
+      category: "Railway",
+      date: "Yesterday, 06:15 PM",
+      score: 82.0,
+      totalMarks: 100,
+      accuracy: 86.2,
+      percentile: 97.4,
+      airRank: 310,
+      totalCandidates: 18920,
+      timeSpentMinutes: 78,
+      correctCount: 84,
+      incorrectCount: 13,
+      unattemptedCount: 3,
+      subjectBreakdown: [
+        { subject: "Mathematics", score: "27.5 / 30", accuracy: "92%", topperScore: "30.0 / 30" },
+        { subject: "General Intelligence & Reasoning", score: "28.0 / 30", accuracy: "94%", topperScore: "29.5 / 30" },
+        { subject: "General Awareness", score: "26.5 / 40", accuracy: "72%", topperScore: "36.0 / 40" },
+      ],
+    },
+    {
+      id: "ATT-8719",
+      testId: "ssc-chsl-01",
+      testTitle: "SSC CHSL 10+2 Tier-1 : Speed Drill Mock Test",
+      category: "SSC",
+      date: "3 days ago",
+      score: 158.0,
+      totalMarks: 200,
+      accuracy: 84.8,
+      percentile: 96.1,
+      airRank: 428,
+      totalCandidates: 11250,
+      timeSpentMinutes: 58,
+      correctCount: 82,
+      incorrectCount: 15,
+      unattemptedCount: 3,
+      subjectBreakdown: [
+        { subject: "Quantitative Aptitude", score: "41.5 / 50", accuracy: "86%", topperScore: "49.0 / 50" },
+        { subject: "Reasoning Ability", score: "46.0 / 50", accuracy: "94%", topperScore: "50.0 / 50" },
+        { subject: "English Language", score: "40.5 / 50", accuracy: "84%", topperScore: "46.5 / 50" },
+        { subject: "General Knowledge", score: "30.0 / 50", accuracy: "70%", topperScore: "39.0 / 50" },
+      ],
+    },
+    {
+      id: "ATT-8604",
+      testId: "ibps-po-01",
+      testTitle: "IBPS PO Prelims : Speed Booster Mock Test",
+      category: "Banking",
+      date: "5 days ago",
+      score: 66.75,
+      totalMarks: 100,
+      accuracy: 81.5,
+      percentile: 93.8,
+      airRank: 520,
+      totalCandidates: 8430,
+      timeSpentMinutes: 56,
+      correctCount: 71,
+      incorrectCount: 17,
+      unattemptedCount: 12,
+      subjectBreakdown: [
+        { subject: "Quantitative Aptitude", score: "24.5 / 35", accuracy: "84%", topperScore: "32.0 / 35" },
+        { subject: "Reasoning Ability", score: "26.0 / 35", accuracy: "86%", topperScore: "33.5 / 35" },
+        { subject: "English Language", score: "16.25 / 30", accuracy: "71%", topperScore: "26.0 / 30" },
+      ],
+    },
+  ]);
+
+  // Bilingual Question Bank for Solution & Bookmarks
+  const [bilingualQuestions] = useState<BilingualQuestion[]>([
+    {
+      id: "QB-QA-101",
+      subject: "Quantitative Aptitude",
+      topic: "Compound Interest & Simple Interest",
+      exam: "SSC CGL / RRB NTPC",
+      difficulty: "Moderate",
+      questionEn:
+        "The difference between simple interest and compound interest on a certain sum of money for 2 years at 10% per annum is ₹120. Find the principal sum.",
+      questionHi:
+        "किसी निश्चित धनराशि पर 10% वार्षिक ब्याज की दर से 2 वर्षों के साधारण ब्याज और चक्रवृद्धि ब्याज का अंतर ₹120 है। वह धनराशि ज्ञात कीजिए।",
+      optionsEn: ["₹10,000", "₹12,000", "₹14,400", "₹15,000"],
+      optionsHi: ["₹10,000", "₹12,000", "₹14,400", "₹15,000"],
+      correctOption: 1,
+      userSelectedOption: 1,
+      explanationEn:
+        "Formula for 2-year CI & SI difference: D = P * (R / 100)^2. Here D = 120, R = 10%. 120 = P * (10 / 100)^2 = P * (1 / 100) => P = 120 * 100 = ₹12,000. Hence, Option B is correct.",
+      explanationHi:
+        "2 वर्षों के लिए चक्रवृद्धि ब्याज और साधारण ब्याज के अंतर का सूत्र: D = P * (R / 100)^2 होता है। यहाँ D = 120, R = 10% है। 120 = P * (1/100) => P = 120 * 100 = ₹12,000. अतः विकल्प B सही उत्तर है।",
+    },
+    {
+      id: "QB-RE-204",
+      subject: "Reasoning Ability",
+      topic: "Syllogism & Deductive Logic",
+      exam: "IBPS PO / SSC CGL",
+      difficulty: "Hard",
+      questionEn:
+        "Statements: All circles are triangles. Some triangles are rectangles. Conclusion: (I) Some circles are rectangles. (II) Some rectangles are triangles.",
+      questionHi:
+        "कथन: सभी वृत्त त्रिभुज हैं। कुछ त्रिभुज आयत हैं। निष्कर्ष: (I) कुछ वृत्त आयत हैं। (II) कुछ आयत त्रिभुज हैं।",
+      optionsEn: ["Only I follows", "Only II follows", "Both I and II follow", "Neither I nor II follows"],
+      optionsHi: ["केवल I अनुसरण करता है", "केवल II अनुसरण करता है", "I और II दोनों अनुसरण करते हैं", "न तो I न ही II अनुसरण करता है"],
+      correctOption: 1,
+      userSelectedOption: 1,
+      explanationEn:
+        "From the given Venn diagram, Circles lie entirely inside Triangles. Triangles partially intersect Rectangles. There is no definite intersection given between Circles and Rectangles, so (I) does not follow. Rectangles intersect Triangles, so (II) definitively follows.",
+      explanationHi:
+        "वेन आरेख के अनुसार: सभी वृत्त त्रिभुज के अंदर हैं। कुछ त्रिभुज आयत हैं। वृत्त और आयत के बीच कोई निश्चित संबंध नहीं दिया गया है, इसलिए निष्कर्ष (I) संदिग्ध है और अनुसरण नहीं करता। चूंकि त्रिभुज और आयत में उभयनिष्ठ भाग है, इसलिए निष्कर्ष (II) निश्चित रूप से सही है।",
+    },
+    {
+      id: "QB-GA-318",
+      subject: "General Awareness",
+      topic: "Indian Polity & Constitution",
+      exam: "SSC / Railway / State PSC",
+      difficulty: "Easy",
+      questionEn:
+        "Under which Article of the Constitution of India can the President declare a Financial Emergency?",
+      questionHi:
+        "भारत के संविधान के किस अनुच्छेद के तहत राष्ट्रपति वित्तीय आपातकाल की घोषणा कर सकते हैं?",
+      optionsEn: ["Article 352", "Article 356", "Article 360", "Article 368"],
+      optionsHi: ["अनुच्छेद 352", "अनुच्छेद 356", "अनुच्छेद 360", "अनुच्छेद 368"],
+      correctOption: 2,
+      userSelectedOption: 2,
+      explanationEn:
+        "Article 360 of the Indian Constitution empowers the President to proclaim a Financial Emergency if the financial stability or credit of India or any part thereof is threatened. Article 352 is for National Emergency, Article 356 is for President's Rule (State Emergency), and Article 368 relates to Constitutional Amendments.",
+      explanationHi:
+        "भारतीय संविधान का अनुच्छेद 360 राष्ट्रपति को वित्तीय आपातकाल लगाने का अधिकार देता है। अनुच्छेद 352 राष्ट्रीय आपातकाल से संबंधित है, अनुच्छेद 356 राज्य आपातकाल (राष्ट्रपति शासन) से संबंधित है, और अनुच्छेद 368 संविधान संशोधन से संबंधित है।",
+    },
+    {
+      id: "QB-EN-412",
+      subject: "English Language",
+      topic: "Idioms & Phrases",
+      exam: "SSC CGL / CHSL",
+      difficulty: "Moderate",
+      questionEn:
+        "Select the option that best expresses the meaning of the given idiom: 'To burn the midnight oil'",
+      questionHi:
+        "दिए गए मुहावरे का सही अर्थ व्यक्त करने वाला विकल्प चुनें: 'To burn the midnight oil'",
+      optionsEn: [
+        "To waste resources unnecessarily",
+        "To work or study hard late into the night",
+        "To light lamps during power cuts",
+        "To start a new business venture",
+      ],
+      optionsHi: [
+        "संसाधनों को अनावश्यक रूप से बर्बाद करना",
+        "देर रात तक कड़ी मेहनत या पढ़ाई करना",
+        "बिजली जाने पर दीपक जलाना",
+        "एक नया व्यापार उद्यम शुरू करना",
+      ],
+      correctOption: 1,
+      userSelectedOption: 1,
+      explanationEn:
+        "The idiom 'To burn the midnight oil' means to stay up late working or studying. In historical times, people burned oil lamps to work after dark.",
+      explanationHi:
+        "मुहावरे 'To burn the midnight oil' का अर्थ देर रात तक कठिन परिश्रम या अध्ययन करना होता है। अतः सही विकल्प B है।",
+    },
+  ]);
+
+  // Live All India Mock Test Arena
+  const liveMockEvent = {
+    title: "All India SSC CGL 2026 Tier-1 Super Mega Mock (Live National CBT)",
+    registeredAspirants: 48920,
+    startTime: "Today, 08:00 PM IST",
+    status: "Live in 2h 28m",
+    totalMarks: 200,
+    questions: 100,
+    timeMinutes: 60,
+    prizePool: "Top 50 Rankers get 100% Scholarship + Test Pass Ultimate Free",
+  };
+
+  // Top Rankers Leaderboard
+  const liveLeaderboard = [
+    { rank: 1, name: "Aditya Verma", state: "Uttar Pradesh", score: "194.5 / 200", accuracy: "98.2%", time: "52m" },
+    { rank: 2, name: "Sneha Mukherjee", state: "West Bengal", score: "191.0 / 200", accuracy: "97.5%", time: "54m" },
+    { rank: 3, name: "Rahul Deshmukh", state: "Maharashtra", score: "188.5 / 200", accuracy: "96.8%", time: "53m" },
+    { rank: 4, name: "Pooja Sharma (You)", state: "Delhi NCR", score: "184.0 / 200", accuracy: "95.0%", time: "55m", isYou: true },
+    { rank: 5, name: "Aman Preet Singh", state: "Punjab", score: "182.5 / 200", accuracy: "94.2%", time: "57m" },
+  ];
+
+  // Bookmark Toggle
+  const toggleBookmark = (id: string) => {
+    if (bookmarkedIds.includes(id)) {
+      setBookmarkedIds(bookmarkedIds.filter((bId) => bId !== id));
+      showToast("Question removed from bookmarks.");
+    } else {
+      setBookmarkedIds([...bookmarkedIds, id]);
+      showToast("Question saved to Tricky Questions Bookmarks!");
+    }
+  };
+
+  // Logout Handler
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem("yet_student_name");
+    } catch {
+      // safe fallback
+    }
+    router.push("/login");
+  };
+
+  // Filtered Mock Tests
+  const filteredTests = mockTestsData.filter((test) => {
+    const matchesCategory = testCategory === "ALL" || test.category === testCategory;
+    const matchesQuery =
+      test.title.toLowerCase().includes(testSearch.toLowerCase()) ||
+      test.examName.toLowerCase().includes(testSearch.toLowerCase());
+    const matchesStatus =
+      testStatusFilter === "all"
+        ? true
+        : testStatusFilter === "free"
+        ? test.isFree
+        : attemptHistory.some((att) => att.testId === test.id);
+    return matchesCategory && matchesQuery && matchesStatus;
+  });
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-gray-900 selection:bg-red-100 selection:text-red-700">
+      {/* =========================================================================
+          1. TOP STUDENT NAVIGATION HEADER (Clean full-width bar matching portal style)
+      ========================================================================== */}
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
+        <div className="w-full px-4 sm:px-6">
+          <div className="flex items-center justify-between h-16">
+            {/* Left: Mobile Toggle, Brand & Desktop Collapse */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* Mobile Drawer Button */}
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                className="lg:hidden p-1.5 rounded-md text-gray-600 hover:text-red-600 hover:bg-red-50 border border-gray-200 cursor-pointer"
+                aria-label="Toggle Navigation Drawer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+
+              {/* Brand Logo Link */}
+              <Link href="/" className="flex items-center gap-2.5 group">
+                <div className="w-8 h-8 rounded-md bg-red-600 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                  <Image
+                    src="/logo.png"
+                    alt="Your Exams Test Logo"
+                    width={28}
+                    height={28}
+                    priority
+                    className="w-5 h-5 object-contain brightness-0 invert"
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <div className="text-sm sm:text-base font-black tracking-tight text-gray-900 leading-none">
+                    YOUR EXAMS TEST
+                  </div>
+                  <div className="text-[10px] font-bold text-red-600 tracking-wider uppercase mt-1 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Student Learning Portal</span>
+                  </div>
+                </div>
+              </Link>
+
+              {/* Vertical Divider */}
+              <div className="h-6 w-px bg-slate-200 hidden lg:block mx-1"></div>
+
+              {/* Desktop Sidebar Collapse Toggle (Icon only, After Logo) */}
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                className="hidden lg:flex w-8 h-8 items-center justify-center rounded-md text-slate-600 hover:text-red-600 hover:bg-red-50 border border-slate-200 transition cursor-pointer"
+                title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+                aria-label="Toggle Sidebar Collapse"
+              >
+                <svg
+                  className={`w-4 h-4 transition-transform duration-200 ${isCollapsed ? "rotate-180" : ""}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Center: Aspirant Study Status Pill */}
+            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-md bg-red-50/70 border border-red-200 text-xs font-semibold text-red-800">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
+              </span>
+              <span>Target: {studentProfile.targetExam}</span>
+              <span className="text-gray-300">|</span>
+              <span className="text-red-700 font-bold flex items-center gap-1">
+                <span>{studentProfile.streakDays} Days Study Streak</span>
+                <span className="text-[11px] font-bold text-amber-600">⚡</span>
+              </span>
+            </div>
+
+            {/* Right: Quick Actions & Profile */}
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              {/* "Start Live Mock" Primary Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("live-cbt");
+                  showToast("Opening Live CBT Simulator Arena...");
+                }}
+                className="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span className="hidden sm:inline">Start Live Mock</span>
+                <span className="sm:hidden">Mock</span>
+              </button>
+
+              {/* View Public Portal */}
+              <Link
+                href="/"
+                className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-gray-200 hover:border-red-200 text-xs font-bold text-gray-700 hover:text-red-600 transition"
+              >
+                <span>Portal Home</span>
+                <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </Link>
+
+              {/* Notifications Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen(!notificationsOpen)}
+                  className="w-8 h-8 rounded-md border border-gray-200 hover:border-red-200 hover:bg-red-50 flex items-center justify-center text-gray-600 hover:text-red-600 transition cursor-pointer relative"
+                  aria-label="View Student Notifications"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                  </svg>
+                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-600"></span>
+                </button>
+
+                {notificationsOpen && (
+                  <div className="absolute right-0 mt-2 w-80 bg-white border border-gray-200 rounded-lg shadow-xl py-3 px-4 z-50 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+                      <span className="text-xs font-bold text-gray-900 uppercase">Test Notifications (3)</span>
+                      <button
+                        type="button"
+                        onClick={() => setNotificationsOpen(false)}
+                        className="text-[11px] text-red-600 font-semibold hover:underline cursor-pointer"
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                    <div className="py-2 space-y-2 text-xs">
+                      <div className="p-2 rounded-md bg-red-50/70 border border-red-100">
+                        <div className="font-bold text-red-700">All India Mega Mock Starting</div>
+                        <div className="text-[11px] text-gray-600 mt-0.5">
+                          SSC CGL 2026 Tier-1 National CBT begins at 08:00 PM IST today.
+                        </div>
+                        <div className="text-[10px] text-gray-400 mt-1">15 mins ago</div>
+                      </div>
+                      <div className="p-2 rounded-md bg-emerald-50/70 border border-emerald-100">
+                        <div className="font-bold text-emerald-700">Scorecard Published</div>
+                        <div className="text-[11px] text-gray-600 mt-0.5">
+                          Your AIR rank in RRB NTPC Mock 01 is #142 (98.65% Percentile).
+                        </div>
+                        <div className="text-[10px] text-gray-400 mt-1">2 hours ago</div>
+                      </div>
+                      <div className="p-2 rounded-md bg-amber-50/70 border border-amber-100">
+                        <div className="font-bold text-amber-800">Weekly Weak-Area Report</div>
+                        <div className="text-[11px] text-gray-600 mt-0.5">
+                          Practice 15 questions on Compound Interest to boost accuracy by +12%.
+                        </div>
+                        <div className="text-[10px] text-gray-400 mt-1">1 day ago</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Student Profile Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+                  className="flex items-center gap-2 p-1 rounded-md border border-gray-200 hover:border-red-200 hover:bg-red-50 transition cursor-pointer"
+                >
+                  <div className="w-7 h-7 rounded-md bg-gradient-to-br from-red-600 to-red-800 text-white font-black text-xs flex items-center justify-center shadow-xs">
+                    {studentProfile.name.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="hidden xl:block text-left text-xs pr-1">
+                    <div className="font-bold text-gray-900 leading-tight max-w-[140px] truncate">{studentProfile.name}</div>
+                    <div className="text-[10px] text-gray-500">{studentProfile.passTier}</div>
+                  </div>
+                  <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {profileMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-xl py-2 px-3 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs">
+                    <div className="pb-2 border-b border-gray-100">
+                      <div className="font-bold text-gray-900 truncate">{studentProfile.name}</div>
+                      <div className="text-[11px] text-gray-500 truncate">{studentProfile.email}</div>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                          {studentProfile.passTier}
+                        </span>
+                        <span className="text-[10px] text-gray-400">AIR Target: #{studentProfile.airGoal}</span>
+                      </div>
+                    </div>
+                    <div className="py-2 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSection("settings");
+                          setProfileMenuOpen(false);
+                        }}
+                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-gray-50 font-semibold text-gray-700 flex items-center gap-2 cursor-pointer"
+                      >
+                        <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                        </svg>
+                        <span>Aspirant Profile &amp; Goals</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSection("subscription");
+                          setProfileMenuOpen(false);
+                        }}
+                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-gray-50 font-semibold text-gray-700 flex items-center gap-2 cursor-pointer"
+                      >
+                        <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                        </svg>
+                        <span>Manage Test Pass &amp; Invoices</span>
+                      </button>
+                      <Link
+                        href="/"
+                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-gray-50 font-semibold text-gray-700 flex items-center gap-2"
+                      >
+                        <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                        </svg>
+                        <span>Public Portal Home</span>
+                      </Link>
+                    </div>
+                    <div className="pt-2 border-t border-gray-100">
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full text-left px-2 py-1.5 rounded-md text-red-600 hover:bg-red-50 font-bold flex items-center gap-2 cursor-pointer"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                        <span>Sign Out Aspirant</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* =========================================================================
+          2. MAIN BODY: SIDEBAR + DASHBOARD CONTENT (Edge-to-edge docking)
+      ========================================================================== */}
+      <div className="flex-1 flex w-full">
+        {/* Left Vertical Sidebar (Desktop & Mobile Collapsible) */}
+        <aside
+          className={`fixed lg:sticky top-16 z-30 h-[calc(100vh-4rem)] shrink-0 bg-white border-r border-slate-200 p-2.5 flex flex-col justify-between transition-all duration-200 ${
+            isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          } ${isCollapsed ? "lg:w-[68px]" : "lg:w-60"}`}
+        >
+          <div>
+            <nav className="space-y-1 text-xs font-bold">
+              {/* 1. Overview */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("overview");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2"
+                } ${
+                  activeSection === "overview"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "Dashboard Overview" : undefined}
+              >
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                </svg>
+                {!isCollapsed && <span>Dashboard Overview</span>}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Dashboard Overview
+                  </div>
+                )}
+              </button>
+
+              {/* 2. My Mock Tests */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("my-tests");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "justify-between px-2.5 py-2"
+                } ${
+                  activeSection === "my-tests"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "My Mock Tests" : undefined}
+              >
+                <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-2.5"}`}>
+                  <div className="relative">
+                    <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    {isCollapsed && (
+                      <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-600"></span>
+                    )}
+                  </div>
+                  {!isCollapsed && <span>My Mock Tests</span>}
+                </div>
+                {!isCollapsed && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
+                      activeSection === "my-tests" ? "bg-white/20 text-white" : "bg-red-50 text-red-600"
+                    }`}
+                  >
+                    {mockTestsData.length}
+                  </span>
+                )}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    My Mock Tests ({mockTestsData.length})
+                  </div>
+                )}
+              </button>
+
+              {/* 3. Live CBT Simulator */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("live-cbt");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "justify-between px-2.5 py-2"
+                } ${
+                  activeSection === "live-cbt"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "Live CBT Simulator" : undefined}
+              >
+                <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-2.5"}`}>
+                  <div className="relative">
+                    <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                    {isCollapsed && (
+                      <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    )}
+                  </div>
+                  {!isCollapsed && <span>Live CBT Simulator</span>}
+                </div>
+                {!isCollapsed && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                )}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Live CBT Simulator (National Live)
+                  </div>
+                )}
+              </button>
+
+              {/* 4. Performance & Analytics */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("analytics");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2"
+                } ${
+                  activeSection === "analytics"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "Performance Analytics" : undefined}
+              >
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+                {!isCollapsed && <span>Performance &amp; AIR</span>}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Performance &amp; AIR Analytics
+                  </div>
+                )}
+              </button>
+
+              {/* 5. Bilingual Solutions */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("solutions");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2"
+                } ${
+                  activeSection === "solutions"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "Bilingual Solutions" : undefined}
+              >
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+                {!isCollapsed && <span>Bilingual Solutions</span>}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Bilingual Solutions (EN &amp; HI)
+                  </div>
+                )}
+              </button>
+
+              {/* 6. Bookmarked Tricky Questions */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("bookmarks");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "justify-between px-2.5 py-2"
+                } ${
+                  activeSection === "bookmarks"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "Bookmarked Questions" : undefined}
+              >
+                <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-2.5"}`}>
+                  <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                  </svg>
+                  {!isCollapsed && <span>Tricky Bookmarks</span>}
+                </div>
+                {!isCollapsed && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
+                      activeSection === "bookmarks" ? "bg-white/20 text-white" : "bg-red-50 text-red-600"
+                    }`}
+                  >
+                    {bookmarkedIds.length}
+                  </span>
+                )}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Tricky Bookmarks ({bookmarkedIds.length})
+                  </div>
+                )}
+              </button>
+
+              {/* 7. Pass & Subscription */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("subscription");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2"
+                } ${
+                  activeSection === "subscription"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "Pass & Subscription" : undefined}
+              >
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                </svg>
+                {!isCollapsed && <span>Test Pass &amp; Plans</span>}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Test Pass &amp; Plans
+                  </div>
+                )}
+              </button>
+
+              {/* 8. Aspirant Settings */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("settings");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center rounded-md transition cursor-pointer text-left relative group ${
+                  isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2"
+                } ${
+                  activeSection === "settings"
+                    ? "bg-red-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
+                }`}
+                title={isCollapsed ? "Aspirant Settings" : undefined}
+              >
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                {!isCollapsed && <span>Aspirant Settings</span>}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                    Aspirant Settings
+                  </div>
+                )}
+              </button>
+            </nav>
+          </div>
+
+          {/* Bottom Readiness Indicator Box */}
+          {!isCollapsed ? (
+            <div className="p-3 rounded-lg bg-red-50/70 border border-red-200 text-slate-700">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-red-700 uppercase tracking-wider">Exam Readiness</span>
+                <span className="text-xs font-black text-red-600">88%</span>
+              </div>
+              <div className="w-full bg-red-200/60 rounded-full h-1.5 mt-1.5 overflow-hidden">
+                <div className="bg-red-600 h-1.5 rounded-full" style={{ width: "88%" }}></div>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-2 leading-tight">
+                High accuracy in Reasoning &amp; English. Revise Compound Interest to reach Top 100 AIR!
+              </p>
+            </div>
+          ) : (
+            <div className="flex justify-center p-2 rounded-lg bg-red-50 border border-red-200" title="Exam Readiness: 88%">
+              <span className="text-[10px] font-black text-red-600">88%</span>
+            </div>
+          )}
+        </aside>
+
+        {/* Mobile Sidebar Backdrop */}
+        {isSidebarOpen && (
+          <div
+            onClick={() => setIsSidebarOpen(false)}
+            className="fixed inset-0 bg-black/40 z-20 lg:hidden backdrop-blur-xs"
+          />
+        )}
+
+        {/* =========================================================================
+            3. MAIN SCROLLABLE CONTENT AREA
+        ========================================================================== */}
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+          {/* -------------------------------------------------------------
+              SECTION 1: OVERVIEW
+          -------------------------------------------------------------- */}
+          {activeSection === "overview" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              {/* Welcome Greeting Banner */}
+              <div className="relative rounded-xl bg-gradient-to-r from-red-600 via-red-700 to-red-800 text-white p-5 sm:p-7 shadow-sm overflow-hidden">
+                <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-[11px] font-bold text-white mb-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                      <span>Target: {studentProfile.targetExam} 2026</span>
+                    </div>
+                    <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight">
+                      Namaste, {studentProfile.name}!
+                    </h1>
+                    <p className="text-red-100 text-xs sm:text-sm mt-1 max-w-xl">
+                      You are in the <strong>Top 2%</strong> of serious candidates today. Attempt today&apos;s live full-length mock to lock in your All India Rank.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetTest = mockTestsData[0];
+                        setTestToStart(targetTest);
+                      }}
+                      className="px-4 py-2.5 rounded-lg bg-white hover:bg-slate-100 text-red-700 font-black text-xs shadow-md transition flex items-center gap-2 cursor-pointer"
+                    >
+                      <svg className="w-4 h-4 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <span>Resume In-Progress Test</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("live-cbt")}
+                      className="px-3.5 py-2.5 rounded-lg bg-red-900/60 hover:bg-red-900/90 text-white font-bold text-xs border border-white/20 transition cursor-pointer"
+                    >
+                      <span>Live Arena</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Ambient graphic accents */}
+                <div className="absolute -right-10 -bottom-10 w-52 h-52 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+                <div className="absolute right-36 -top-10 w-40 h-40 bg-black/10 rounded-full blur-xl pointer-events-none"></div>
+              </div>
+
+              {/* 4 Quick Stat Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* 1. Tests Attempted */}
+                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-500">Tests Attempted</span>
+                    <div className="w-8 h-8 rounded-md bg-red-50 text-red-600 flex items-center justify-center">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-2xl font-black text-slate-900">28 Tests</div>
+                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1">
+                      <span>↑ +4 tests this week</span>
+                      <span className="text-slate-400">|</span>
+                      <span className="text-slate-500">Avg 55m / test</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Overall Accuracy */}
+                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-500">Overall Accuracy</span>
+                    <div className="w-8 h-8 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-2xl font-black text-slate-900">86.4%</div>
+                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1">
+                      <span>↑ 3.2% vs last mock</span>
+                      <span className="text-slate-400">|</span>
+                      <span className="text-slate-500">Top 5% speed</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Latest All India Rank */}
+                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-500">National Ranking</span>
+                    <div className="w-8 h-8 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-2xl font-black text-slate-900">AIR #142</div>
+                    <div className="text-[11px] font-semibold text-red-600 mt-0.5 flex items-center gap-1">
+                      <span>98.65th Percentile</span>
+                      <span className="text-slate-400">|</span>
+                      <span className="text-slate-500">14.8k Aspirants</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Active Pass Status */}
+                <div className="bg-white rounded-lg p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-500">Test Pass Status</span>
+                    <div className="w-8 h-8 rounded-md bg-purple-50 text-purple-600 flex items-center justify-center">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-lg font-black text-slate-900 truncate">1-Year Ultimate</div>
+                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      <span>Valid till Dec 2026 (Active)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Subject-Wise Performance Breakdown */}
+              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Subject Accuracy &amp; Speed Diagnostic</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Aggregated analysis across your last 5 full-length competitive mocks
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("analytics")}
+                    className="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>View Deep Analytics</span>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+                  {/* Subject 1: Quantitative Aptitude */}
+                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">Quantitative Aptitude</span>
+                      <span className="font-black text-red-600">88%</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
+                      <div className="bg-red-600 h-2 rounded-full" style={{ width: "88%" }}></div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
+                      <span>Avg Score: 44.0/50</span>
+                      <span className="text-emerald-700 font-semibold">Speed: 48s/Q</span>
+                    </div>
+                  </div>
+
+                  {/* Subject 2: Reasoning Ability */}
+                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">Reasoning Ability</span>
+                      <span className="font-black text-emerald-600">96%</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
+                      <div className="bg-emerald-600 h-2 rounded-full" style={{ width: "96%" }}></div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
+                      <span>Avg Score: 47.5/50</span>
+                      <span className="text-emerald-700 font-semibold">Speed: 38s/Q</span>
+                    </div>
+                  </div>
+
+                  {/* Subject 3: English Comprehension */}
+                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">English Language</span>
+                      <span className="font-black text-blue-600">86%</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
+                      <div className="bg-blue-600 h-2 rounded-full" style={{ width: "86%" }}></div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
+                      <span>Avg Score: 42.0/50</span>
+                      <span className="text-blue-700 font-semibold">Speed: 32s/Q</span>
+                    </div>
+                  </div>
+
+                  {/* Subject 4: General Awareness */}
+                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">General Awareness</span>
+                      <span className="font-black text-amber-600">72%</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
+                      <div className="bg-amber-600 h-2 rounded-full" style={{ width: "72%" }}></div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
+                      <span>Avg Score: 31.0/50</span>
+                      <span className="text-amber-700 font-semibold">Need Revision</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Recent Attempt History Table */}
+              <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Recent Mock Test Attempts &amp; Scorecards</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Review detailed question-by-question solutions, AIR rankings, and answer keys
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("my-tests")}
+                    className="px-3 py-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center gap-1.5 self-start sm:self-auto"
+                  >
+                    <span>Explore More Mock Tests</span>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-slate-700">
+                    <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">Test Title</th>
+                        <th className="py-3 px-3">Date</th>
+                        <th className="py-3 px-3">Score</th>
+                        <th className="py-3 px-3">Accuracy</th>
+                        <th className="py-3 px-3">AIR Rank</th>
+                        <th className="py-3 px-3">Percentile</th>
+                        <th className="py-3 px-4 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {attemptHistory.map((att) => (
+                        <tr key={att.id} className="hover:bg-slate-50/70 transition">
+                          <td className="py-3.5 px-4 font-bold text-slate-900">
+                            <div>{att.testTitle}</div>
+                            <span className="inline-block mt-0.5 text-[10px] px-1.5 py-0.2 rounded font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                              {att.category}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-3 text-slate-500">{att.date}</td>
+                          <td className="py-3.5 px-3">
+                            <span className="font-bold text-slate-900">{att.score}</span>
+                            <span className="text-[11px] text-slate-400"> / {att.totalMarks}</span>
+                          </td>
+                          <td className="py-3.5 px-3">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {att.accuracy}%
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-3">
+                            <span className="font-extrabold text-red-600">AIR #{att.airRank}</span>
+                            <span className="text-[10px] text-slate-400 block font-normal">/{att.totalCandidates}</span>
+                          </td>
+                          <td className="py-3.5 px-3 font-bold text-slate-800">{att.percentile}%</td>
+                          <td className="py-3.5 px-4 text-right space-x-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedScorecard(att)}
+                              className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
+                            >
+                              Scorecard
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveSection("solutions")}
+                              className="px-2 py-1 rounded border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-600 font-bold text-xs transition cursor-pointer"
+                            >
+                              Solution
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Upcoming National Live CBT Event Callout */}
+              <div className="bg-white rounded-lg p-5 border border-red-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-10 h-10 rounded-lg bg-red-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-700 uppercase">
+                        National Live Test
+                      </span>
+                      <span className="text-xs font-bold text-slate-500">
+                        {liveMockEvent.startTime}
+                      </span>
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+                      {liveMockEvent.title}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      48,920+ candidates registered across 28 States &amp; UTs. Compare your live All India Rank on TCS-style screen.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      showToast("Registered successfully for National Live CBT! Reminder set.");
+                    }}
+                    className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+                  >
+                    Register Free
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("live-cbt")}
+                    className="px-3 py-2 rounded-md border border-slate-200 hover:border-red-200 hover:bg-red-50 text-slate-700 font-bold text-xs transition cursor-pointer"
+                  >
+                    Live Arena
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+              SECTION 2: MY MOCK TESTS
+          -------------------------------------------------------------- */}
+          {activeSection === "my-tests" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              {/* Header with Search and Category Filter */}
+              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-xl font-black text-slate-900">Mock Test Series Catalog</h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Practice authentic TCS and NTA pattern mock tests with bilingual support
+                    </p>
+                  </div>
+                  {/* Search Bar */}
+                  <div className="relative w-full md:w-72">
+                    <input
+                      type="text"
+                      value={testSearch}
+                      onChange={(e) => setTestSearch(e.target.value)}
+                      placeholder="Search mock tests by name or exam..."
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-9 pr-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
+                    />
+                    <svg
+                      className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Category Filter Badges */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold scrollbar-none">
+                  {["ALL", "SSC", "Railway", "Banking", "Teaching", "Defense", "State PSC"].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setTestCategory(cat)}
+                      className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+                        testCategory === cat
+                          ? "bg-red-600 text-white shadow-2xs"
+                          : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {cat === "ALL" ? "All Exams" : cat}
+                    </button>
+                  ))}
+                  <div className="ml-auto hidden sm:flex items-center gap-1 border-l border-slate-200 pl-3">
+                    <button
+                      type="button"
+                      onClick={() => setTestStatusFilter("all")}
+                      className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                        testStatusFilter === "all" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTestStatusFilter("free")}
+                      className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                        testStatusFilter === "free" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      Free Mocks
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTestStatusFilter("attempted")}
+                      className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                        testStatusFilter === "attempted" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      Attempted ({attemptHistory.length})
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Mock Test Cards Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredTests.map((test) => {
+                  const hasAttempted = attemptHistory.some((att) => att.testId === test.id);
+                  const attRecord = attemptHistory.find((att) => att.testId === test.id);
+
+                  return (
+                    <div
+                      key={test.id}
+                      className="bg-white rounded-lg border border-slate-200 hover:border-red-300 shadow-2xs hover:shadow-xs transition p-4 sm:p-5 flex flex-col justify-between"
+                    >
+                      <div>
+                        {/* Tags */}
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200">
+                            {test.examName}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {test.isFree ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Free Test
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
+                                Pass Pro
+                              </span>
+                            )}
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              ★ {test.rating}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Title */}
+                        <h3 className="text-sm font-bold text-slate-900 line-clamp-2 leading-snug">
+                          {test.title}
+                        </h3>
+
+                        {/* Specs */}
+                        <div className="grid grid-cols-3 gap-2 mt-3.5 py-2.5 px-3 rounded-md bg-slate-50 border border-slate-100 text-center text-xs">
+                          <div>
+                            <div className="text-[10px] text-slate-400 font-semibold uppercase">Questions</div>
+                            <div className="font-black text-slate-800">{test.questions} Qs</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-slate-400 font-semibold uppercase">Duration</div>
+                            <div className="font-black text-slate-800">{test.durationMinutes} Mins</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-slate-400 font-semibold uppercase">Total Marks</div>
+                            <div className="font-black text-slate-800">{test.totalMarks} Marks</div>
+                          </div>
+                        </div>
+
+                        {/* Languages and Participants */}
+                        <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+                          <span className="flex items-center gap-1">
+                            <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
+                            </svg>
+                            <span>Bilingual (EN / HI)</span>
+                          </span>
+                          <span>{test.participants.toLocaleString()} Attempts</span>
+                        </div>
+
+                        {/* If Attempted badge */}
+                        {hasAttempted && attRecord && (
+                          <div className="mt-2.5 p-2 rounded bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between">
+                            <span>Your Score: <strong>{attRecord.score}/{attRecord.totalMarks}</strong></span>
+                            <span className="font-bold">AIR #{attRecord.airRank}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Actions */}
+                      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+                        {hasAttempted && attRecord ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedScorecard(attRecord)}
+                              className="flex-1 py-2 rounded-md bg-white border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs transition cursor-pointer text-center"
+                            >
+                              View Scorecard
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setTestToStart(test)}
+                              className="flex-1 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer text-center"
+                            >
+                              Retake Test
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setTestToStart(test)}
+                            className="w-full py-2 rounded-md bg-red-600 hover:bg-red-700 active:scale-98 text-white font-bold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                            </svg>
+                            <span>Start Mock Test</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+              SECTION 3: LIVE CBT SIMULATOR ARENA
+          -------------------------------------------------------------- */}
+          {activeSection === "live-cbt" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              {/* CBT Arena Live Banner */}
+              <div className="bg-white rounded-lg p-5 sm:p-6 border border-red-200 shadow-2xs">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"></span>
+                      <span className="text-xs font-black uppercase text-red-600 tracking-wider">
+                        Real-Time TCS iON Engine Simulation
+                      </span>
+                    </div>
+                    <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                      All India Live CBT Examination Arena
+                    </h1>
+                    <p className="text-xs sm:text-sm text-slate-600 max-w-2xl">
+                      Experience identical exam screen layout, scientific virtual timer, color-coded question palette (Answered, Marked for Review, Not Visited), negative marking, and instant All India Percentile.
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstTest = mockTestsData[0];
+                        setTestToStart(firstTest);
+                      }}
+                      className="px-5 py-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                      </svg>
+                      <span>Enter Live Test Arena</span>
+                    </button>
+                    <Link
+                      href="/#live-cbt"
+                      className="px-4 py-3 rounded-lg border border-slate-200 hover:border-red-200 hover:bg-red-50 text-slate-700 font-bold text-xs transition text-center"
+                    >
+                      Launch CBT Simulator Demo
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Live Exam Parameters Box */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-5 border-t border-slate-100 text-xs">
+                  <div className="p-3 rounded-md bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 font-semibold uppercase">Currently Attempting</span>
+                    <div className="text-base font-black text-slate-900 mt-0.5">14,820 Candidates</div>
+                  </div>
+                  <div className="p-3 rounded-md bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 font-semibold uppercase">CBT Server Latency</span>
+                    <div className="text-base font-black text-emerald-600 mt-0.5">12ms (Zero Lag)</div>
+                  </div>
+                  <div className="p-3 rounded-md bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 font-semibold uppercase">Anti-Cheating Sandbox</span>
+                    <div className="text-base font-black text-slate-900 mt-0.5">Active (Tab Lock)</div>
+                  </div>
+                  <div className="p-3 rounded-md bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 font-semibold uppercase">Marking Scheme</span>
+                    <div className="text-base font-black text-slate-900 mt-0.5">+2.0 / -0.50 Neg</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* National Live Leaderboard Preview */}
+              <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">National Mega Mock 01: Top 5 Rankers</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Live standings updated in real time from across 28 states
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-2.5 py-1 rounded">
+                    Your Rank: #4 (Top 0.05%)
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-slate-700">
+                    <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">Rank</th>
+                        <th className="py-3 px-4">Candidate Name</th>
+                        <th className="py-3 px-3">State</th>
+                        <th className="py-3 px-3">Score</th>
+                        <th className="py-3 px-3">Accuracy</th>
+                        <th className="py-3 px-4">Time Taken</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {liveLeaderboard.map((user) => (
+                        <tr
+                          key={user.rank}
+                          className={`${
+                            user.isYou ? "bg-red-50/80 font-bold text-red-900" : "hover:bg-slate-50"
+                          } transition`}
+                        >
+                          <td className="py-3.5 px-4 font-black">
+                            {user.rank === 1 && "🥇 Rank 1"}
+                            {user.rank === 2 && "🥈 Rank 2"}
+                            {user.rank === 3 && "🥉 Rank 3"}
+                            {user.rank > 3 && `#${user.rank}`}
+                          </td>
+                          <td className="py-3.5 px-4 font-bold">
+                            {user.name}
+                            {user.isYou && (
+                              <span className="ml-2 text-[10px] px-1.5 py-0.2 rounded bg-red-600 text-white">
+                                You
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-3 text-slate-500">{user.state}</td>
+                          <td className="py-3.5 px-3 font-bold text-slate-900">{user.score}</td>
+                          <td className="py-3.5 px-3 text-emerald-600 font-bold">{user.accuracy}</td>
+                          <td className="py-3.5 px-4 text-slate-600">{user.time}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+              SECTION 4: PERFORMANCE & ANALYTICS
+          -------------------------------------------------------------- */}
+          {activeSection === "analytics" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
+                <h1 className="text-xl font-black text-slate-900">Comprehensive Performance Diagnostics</h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Scientific accuracy, time management, and percentile progression across test series
+                </p>
+
+                {/* Score Progression Comparison */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
+                  <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                    <span className="text-xs font-bold text-slate-500">Average Score</span>
+                    <div className="text-2xl font-black text-slate-900 mt-1">162.8 / 200</div>
+                    <div className="text-xs font-semibold text-emerald-600 mt-1">
+                      +18.4 marks higher than portal cutoff
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                    <span className="text-xs font-bold text-slate-500">Average Speed</span>
+                    <div className="text-2xl font-black text-slate-900 mt-1">42 sec / question</div>
+                    <div className="text-xs font-semibold text-emerald-600 mt-1">
+                      14 sec faster than national average
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                    <span className="text-xs font-bold text-slate-500">Negative Marks Incurred</span>
+                    <div className="text-2xl font-black text-slate-900 mt-1">5.5 Marks</div>
+                    <div className="text-xs font-semibold text-slate-500 mt-1">
+                      Down from 12.0 marks (Great control!)
+                    </div>
+                  </div>
+                </div>
+
+                {/* Strength & Weakness Matrix */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6 pt-5 border-t border-slate-100">
+                  {/* Strong Topics */}
+                  <div className="p-4 rounded-lg bg-emerald-50/50 border border-emerald-200">
+                    <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm mb-3">
+                      <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                      </svg>
+                      <span>Your Super Strong Topics (&gt; 90% Accuracy)</span>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
+                        <span className="font-semibold text-slate-800">Syllogism &amp; Deductive Logic</span>
+                        <span className="font-bold text-emerald-700">98% Accuracy (32 Qs)</span>
+                      </div>
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
+                        <span className="font-semibold text-slate-800">English Reading Comprehension</span>
+                        <span className="font-bold text-emerald-700">94% Accuracy (45 Qs)</span>
+                      </div>
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
+                        <span className="font-semibold text-slate-800">Algebra &amp; Linear Equations</span>
+                        <span className="font-bold text-emerald-700">92% Accuracy (28 Qs)</span>
+                      </div>
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
+                        <span className="font-semibold text-slate-800">Modern Indian History</span>
+                        <span className="font-bold text-emerald-700">90% Accuracy (22 Qs)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Focus Areas */}
+                  <div className="p-4 rounded-lg bg-amber-50/50 border border-amber-200">
+                    <div className="flex items-center gap-2 text-amber-800 font-bold text-sm mb-3">
+                      <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                      </svg>
+                      <span>Focus Improvement Areas (&lt; 75% Accuracy)</span>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
+                        <span className="font-semibold text-slate-800">Compound &amp; Simple Interest</span>
+                        <span className="font-bold text-amber-700">68% Accuracy (Focus)</span>
+                      </div>
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
+                        <span className="font-semibold text-slate-800">Indian Economy &amp; National Budget</span>
+                        <span className="font-bold text-amber-700">70% Accuracy (Revise)</span>
+                      </div>
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
+                        <span className="font-semibold text-slate-800">Para Jumbles &amp; Sentence Rearrangement</span>
+                        <span className="font-bold text-amber-700">74% Accuracy (Speed drill)</span>
+                      </div>
+                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
+                        <span className="font-semibold text-slate-800">Trigonometric Identities</span>
+                        <span className="font-bold text-amber-700">72% Accuracy (Formulas)</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+              SECTION 5: BILINGUAL SOLUTIONS
+          -------------------------------------------------------------- */}
+          {activeSection === "solutions" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-xl font-black text-slate-900">Bilingual Question Solutions &amp; Explanations</h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Review question step-by-step methods in English &amp; Hindi with short-tricks
+                    </p>
+                  </div>
+                  {/* Filter by Subject */}
+                  <div className="flex items-center gap-1 text-xs font-bold overflow-x-auto">
+                    {["ALL", "Quantitative Aptitude", "Reasoning Ability", "English Language", "General Awareness"].map((sub) => (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() => setSelectedSolutionSubject(sub)}
+                        className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+                          selectedSolutionSubject === sub
+                            ? "bg-red-600 text-white"
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        }`}
+                      >
+                        {sub === "ALL" ? "All Subjects" : sub.split(" ")[0]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Questions List */}
+              <div className="space-y-4">
+                {bilingualQuestions
+                  .filter((q) => selectedSolutionSubject === "ALL" || q.subject === selectedSolutionSubject)
+                  .map((q, idx) => {
+                    const isBookmarked = bookmarkedIds.includes(q.id);
+
+                    return (
+                      <div
+                        key={q.id}
+                        className="bg-white rounded-lg border border-slate-200 p-5 shadow-2xs space-y-4"
+                      >
+                        {/* Question Header */}
+                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="w-6 h-6 rounded bg-slate-900 text-white font-black text-xs flex items-center justify-center">
+                              {idx + 1}
+                            </span>
+                            <span className="font-bold text-slate-800">{q.subject}</span>
+                            <span className="text-slate-400">•</span>
+                            <span className="text-slate-500">{q.topic}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                q.difficulty === "Easy"
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : q.difficulty === "Moderate"
+                                  ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                  : "bg-red-50 text-red-700 border border-red-200"
+                              }`}
+                            >
+                              {q.difficulty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleBookmark(q.id)}
+                              className={`p-1.5 rounded-md transition cursor-pointer ${
+                                isBookmarked
+                                  ? "bg-red-600 text-white shadow-xs"
+                                  : "bg-slate-100 hover:bg-slate-200 text-slate-600"
+                              }`}
+                              title={isBookmarked ? "Remove Bookmark" : "Save Question"}
+                            >
+                              <svg className="w-4 h-4" fill={isBookmarked ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Question Text (Bilingual) */}
+                        <div className="space-y-2">
+                          <div className="text-sm font-semibold text-slate-900 leading-relaxed">
+                            <span className="font-bold text-red-600 mr-1.5">[EN]</span>
+                            {q.questionEn}
+                          </div>
+                          <div className="text-sm font-medium text-slate-700 leading-relaxed">
+                            <span className="font-bold text-red-600 mr-1.5">[HI]</span>
+                            {q.questionHi}
+                          </div>
+                        </div>
+
+                        {/* Options */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          {q.optionsEn.map((opt, optIdx) => {
+                            const isCorrect = optIdx === q.correctOption;
+                            const isUserPick = optIdx === q.userSelectedOption;
+
+                            return (
+                              <div
+                                key={optIdx}
+                                className={`p-3 rounded-md border flex items-center justify-between ${
+                                  isCorrect
+                                    ? "bg-emerald-50/80 border-emerald-300 text-emerald-900 font-bold"
+                                    : isUserPick && !isCorrect
+                                    ? "bg-red-50/80 border-red-300 text-red-900 font-bold"
+                                    : "bg-slate-50 border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center font-bold text-[10px]">
+                                    {String.fromCharCode(65 + optIdx)}
+                                  </span>
+                                  <span>{opt} / {q.optionsHi[optIdx]}</span>
+                                </div>
+                                {isCorrect && (
+                                  <span className="text-[10px] font-black uppercase text-emerald-700 px-1.5 py-0.5 rounded bg-emerald-100">
+                                    Correct Answer
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Step-by-Step Detailed Solution */}
+                        <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2">
+                          <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                            <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span>Detailed Bilingual Explanation &amp; Short Trick:</span>
+                          </div>
+                          <p className="text-slate-700 leading-relaxed">
+                            <strong>[English]:</strong> {q.explanationEn}
+                          </p>
+                          <p className="text-slate-700 leading-relaxed">
+                            <strong>[हिन्दी]:</strong> {q.explanationHi}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+              SECTION 6: BOOKMARKED QUESTIONS
+          -------------------------------------------------------------- */}
+          {activeSection === "bookmarks" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-xl font-black text-slate-900">Bookmarked Tricky Questions</h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Your hand-picked collection of questions for quick 1-hour pre-exam revision
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1.5 rounded-md self-start sm:self-auto">
+                    {bookmarkedIds.length} Saved Questions
+                  </span>
+                </div>
+              </div>
+
+              {bookmarkedIds.length === 0 ? (
+                <div className="bg-white rounded-lg p-10 text-center border border-slate-200">
+                  <svg className="w-12 h-12 text-slate-300 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                  </svg>
+                  <h3 className="text-base font-bold text-slate-800 mt-3">No Saved Questions Yet</h3>
+                  <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                    While reviewing solutions, click the bookmark icon on any tricky or high-yield question to review it here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("solutions")}
+                    className="mt-4 px-4 py-2 rounded-md bg-red-600 text-white font-bold text-xs"
+                  >
+                    Browse Solutions
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {bilingualQuestions
+                    .filter((q) => bookmarkedIds.includes(q.id))
+                    .map((q, idx) => (
+                      <div key={q.id} className="bg-white rounded-lg border border-slate-200 p-5 shadow-2xs space-y-3">
+                        <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
+                          <span className="font-bold text-slate-900">
+                            #{idx + 1} - {q.subject} ({q.topic})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleBookmark(q.id)}
+                            className="text-red-600 hover:text-red-700 text-xs font-bold cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="text-xs font-medium text-slate-800">
+                          {q.questionEn}
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          {q.questionHi}
+                        </div>
+                        <div className="p-3 rounded bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 font-semibold">
+                          Correct Option: {String.fromCharCode(65 + q.correctOption)} ({q.optionsEn[q.correctOption]})
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+              SECTION 7: PASS & SUBSCRIPTION
+          -------------------------------------------------------------- */}
+          {activeSection === "subscription" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              {/* Active Plan Overview */}
+              <div className="bg-white rounded-lg p-5 sm:p-6 border border-red-200 shadow-2xs">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      Active Subscription
+                    </span>
+                    <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1.5">
+                      1-Year Ultimate CBT Pass
+                    </h1>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Unlimited access to all 500+ SSC, Railway, Banking, and State PSC test series with live ranks.
+                    </p>
+                  </div>
+                  <div className="text-left md:text-right">
+                    <div className="text-2xl font-black text-red-600">₹999 / year</div>
+                    <div className="text-xs font-semibold text-emerald-600 mt-0.5">Valid until December 31, 2026</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-slate-100 text-xs">
+                  <div className="p-3 rounded-md bg-slate-50 border border-slate-200">
+                    <div className="font-bold text-slate-800">500+ Mocks Included</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Tier 1 &amp; Tier 2 Full Length</div>
+                  </div>
+                  <div className="p-3 rounded-md bg-slate-50 border border-slate-200">
+                    <div className="font-bold text-slate-800">National Live Arena</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Real-time All India Rank (AIR)</div>
+                  </div>
+                  <div className="p-3 rounded-md bg-slate-50 border border-slate-200">
+                    <div className="font-bold text-slate-800">Bilingual Solutions</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">English &amp; Hindi Short-Tricks</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Other Plans Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {/* Plan 1 */}
+                <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-base">3-Month Sprint Pass</h3>
+                    <p className="text-xs text-slate-500 mt-1">Ideal for fast revision before upcoming prelims</p>
+                    <div className="text-2xl font-black text-slate-900 mt-3">₹349</div>
+                    <ul className="mt-4 space-y-2 text-xs text-slate-600">
+                      <li className="flex items-center gap-2">✓ 50+ Mock Tests</li>
+                      <li className="flex items-center gap-2">✓ Bilingual Solutions</li>
+                      <li className="flex items-center gap-2">✓ Standard Percentile</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => showToast("Plan selected. Processing mock payment gateway...")}
+                    className="w-full mt-6 py-2 rounded-md border border-slate-300 hover:border-red-600 hover:text-red-600 font-bold text-xs transition cursor-pointer"
+                  >
+                    Select 3-Month Plan
+                  </button>
+                </div>
+
+                {/* Plan 2: Best Value */}
+                <div className="bg-white rounded-lg p-5 border-2 border-red-600 shadow-md relative flex flex-col justify-between">
+                  <span className="absolute -top-3 right-4 px-2 py-0.5 rounded bg-red-600 text-white font-black text-[10px] uppercase tracking-wide">
+                    Most Popular
+                  </span>
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-base">6-Month Comprehensive Pass</h3>
+                    <p className="text-xs text-slate-500 mt-1">Full coverage of Tier-1 and Tier-2 exams</p>
+                    <div className="text-2xl font-black text-slate-900 mt-3">₹599</div>
+                    <ul className="mt-4 space-y-2 text-xs text-slate-600">
+                      <li className="flex items-center gap-2">✓ 200+ Mock Tests</li>
+                      <li className="flex items-center gap-2">✓ Live All India National Ranking</li>
+                      <li className="flex items-center gap-2">✓ Bilingual Step-by-Step Explanations</li>
+                      <li className="flex items-center gap-2">✓ Tricky Question Bookmark Vault</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => showToast("Plan selected. Processing mock payment gateway...")}
+                    className="w-full mt-6 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
+                  >
+                    Upgrade to 6-Month
+                  </button>
+                </div>
+
+                {/* Plan 3 */}
+                <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-base">1-Year Ultimate Pass</h3>
+                    <p className="text-xs text-slate-500 mt-1">Complete 365-day access to all central &amp; state exams</p>
+                    <div className="text-2xl font-black text-slate-900 mt-3">₹999</div>
+                    <ul className="mt-4 space-y-2 text-xs text-slate-600">
+                      <li className="flex items-center gap-2 font-bold text-emerald-700">✓ Currently Active on your Account</li>
+                      <li className="flex items-center gap-2">✓ 500+ All India Tests</li>
+                      <li className="flex items-center gap-2">✓ TCS iON Exact CBT Engine</li>
+                      <li className="flex items-center gap-2">✓ AI-driven Speed &amp; Accuracy Diagnostics</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full mt-6 py-2 rounded-md bg-slate-100 text-slate-400 font-bold text-xs cursor-not-allowed"
+                  >
+                    Active Plan
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+              SECTION 8: ASPIRANT SETTINGS
+          -------------------------------------------------------------- */}
+          {activeSection === "settings" && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
+                <h1 className="text-xl font-black text-slate-900">Aspirant Profile &amp; Preferences</h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Update your exam focus, language choice, and performance alerts
+                </p>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    showToast("Profile settings saved successfully!");
+                  }}
+                  className="space-y-4 mt-6 max-w-xl"
+                >
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-800 block">Candidate Full Name</label>
+                    <input
+                      type="text"
+                      value={studentProfile.name}
+                      onChange={(e) => setStudentProfile({ ...studentProfile, name: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 rounded-md px-3.5 py-2 text-xs font-medium text-slate-900 outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-800 block">Registered Email Address</label>
+                    <input
+                      type="email"
+                      value={studentProfile.email}
+                      disabled
+                      className="w-full bg-slate-100 border border-slate-300 rounded-md px-3.5 py-2 text-xs font-medium text-slate-500 outline-none cursor-not-allowed"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-800 block">Target Competitive Exam</label>
+                    <select
+                      value={studentProfile.targetExam}
+                      onChange={(e) => setStudentProfile({ ...studentProfile, targetExam: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 rounded-md px-3 py-2 text-xs font-medium text-slate-900 outline-none cursor-pointer"
+                    >
+                      <option value="SSC CGL & Railway NTPC">SSC CGL &amp; Railway NTPC</option>
+                      <option value="SSC CHSL 10+2">SSC CHSL 10+2</option>
+                      <option value="RRB Group D & ALP">RRB Group D &amp; ALP</option>
+                      <option value="IBPS PO & SBI Clerk">IBPS PO &amp; SBI Clerk</option>
+                      <option value="UPSC CDS / NDA">UPSC CDS / NDA</option>
+                      <option value="State PSC Prelims">State PSC Prelims</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-800 block">Default Exam Interface Language</label>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <label className="p-3 rounded-md border border-slate-200 bg-slate-50 flex items-center gap-2 cursor-pointer">
+                        <input type="radio" name="lang" defaultChecked className="accent-red-600" />
+                        <span className="font-bold text-slate-800">English (Primary)</span>
+                      </label>
+                      <label className="p-3 rounded-md border border-slate-200 bg-slate-50 flex items-center gap-2 cursor-pointer">
+                        <input type="radio" name="lang" className="accent-red-600" />
+                        <span className="font-bold text-slate-800">हिन्दी (Hindi)</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+                    >
+                      Save Preferences
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* =========================================================================
+          4. MODAL: SCORECARD PREVIEW
+      ========================================================================== */}
+      {selectedScorecard && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-100">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-red-600 to-red-800 text-white flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-white/20">
+                  Detailed Attempt Scorecard
+                </span>
+                <h3 className="text-base sm:text-lg font-black mt-1">
+                  {selectedScorecard.testTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedScorecard(null)}
+                className="w-8 h-8 rounded-md bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Scorecard Body */}
+            <div className="p-5 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto text-xs">
+              {/* Quick Summary Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] text-slate-400 uppercase font-bold">Total Marks</div>
+                  <div className="text-lg font-black text-red-600 mt-0.5">
+                    {selectedScorecard.score} / {selectedScorecard.totalMarks}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] text-slate-400 uppercase font-bold">Accuracy</div>
+                  <div className="text-lg font-black text-emerald-600 mt-0.5">
+                    {selectedScorecard.accuracy}%
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] text-slate-400 uppercase font-bold">All India Rank</div>
+                  <div className="text-lg font-black text-slate-900 mt-0.5">
+                    #{selectedScorecard.airRank}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] text-slate-400 uppercase font-bold">Percentile</div>
+                  <div className="text-lg font-black text-blue-600 mt-0.5">
+                    {selectedScorecard.percentile}%
+                  </div>
+                </div>
+              </div>
+
+              {/* Questions Stats */}
+              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                <div className="flex items-center gap-1.5 text-emerald-700 font-bold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                  <span>Correct: {selectedScorecard.correctCount}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-red-700 font-bold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+                  <span>Incorrect: {selectedScorecard.incorrectCount}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-slate-500 font-bold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                  <span>Unattempted: {selectedScorecard.unattemptedCount}</span>
+                </div>
+                <div className="text-slate-600 font-bold">
+                  Time: {selectedScorecard.timeSpentMinutes} mins
+                </div>
+              </div>
+
+              {/* Subject Breakdown Table */}
+              <div>
+                <h4 className="font-bold text-slate-900 mb-2">Subject-Wise Marks vs Topper</h4>
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-2.5 px-3">Subject</th>
+                        <th className="py-2.5 px-3">Your Score</th>
+                        <th className="py-2.5 px-3">Accuracy</th>
+                        <th className="py-2.5 px-3">Topper Score</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {selectedScorecard.subjectBreakdown.map((sub, i) => (
+                        <tr key={i} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-semibold text-slate-900">{sub.subject}</td>
+                          <td className="py-2.5 px-3 font-bold text-red-600">{sub.score}</td>
+                          <td className="py-2.5 px-3 text-emerald-600 font-bold">{sub.accuracy}</td>
+                          <td className="py-2.5 px-3 text-slate-500">{sub.topperScore}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedScorecard(null);
+                    setActiveSection("solutions");
+                  }}
+                  className="px-4 py-2 rounded-md bg-red-600 text-white font-bold text-xs hover:bg-red-700 cursor-pointer"
+                >
+                  View Question Solutions
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedScorecard(null)}
+                  className="px-4 py-2 rounded-md border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          5. MODAL: START MOCK TEST CONFIRMATION
+      ========================================================================== */}
+      {testToStart && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-100">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-150">
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-red-600 to-red-800 text-white flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-white/20">
+                  Ready to Start CBT Exam
+                </span>
+                <h3 className="text-base font-black mt-1">
+                  {testToStart.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTestToStart(null)}
+                className="w-8 h-8 rounded-md bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-4 text-xs">
+              <div className="grid grid-cols-3 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-center">
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase font-semibold">Questions</div>
+                  <div className="font-black text-slate-900">{testToStart.questions} Qs</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase font-semibold">Duration</div>
+                  <div className="font-black text-slate-900">{testToStart.durationMinutes} Mins</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase font-semibold">Total Marks</div>
+                  <div className="font-black text-slate-900">{testToStart.totalMarks} Marks</div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 space-y-1.5 leading-relaxed">
+                <div className="font-bold flex items-center gap-1.5">
+                  <span>⚠️ Important Exam Instructions:</span>
+                </div>
+                <ul className="list-disc list-inside space-y-1 text-[11px] text-amber-800">
+                  <li>Each correct question awards marks according to {testToStart.category} guidelines.</li>
+                  <li>Negative marking of 0.50 marks applies for every incorrect response.</li>
+                  <li>Do not switch tabs or minimize the browser window during the live mock session.</li>
+                  <li>Ensure stable internet connectivity for real-time All India Rank calculation.</li>
+                </ul>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setTestToStart(null)}
+                  className="px-4 py-2 rounded-md border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTestToStart(null);
+                    showToast(`Starting "${testToStart.title}" in real CBT simulation interface!`);
+                  }}
+                  className="px-5 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>I am Ready to Begin</span>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          6. TOAST NOTIFICATION
+      ========================================================================== */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-xl border border-slate-800 text-xs font-semibold flex items-center gap-2.5 animate-in slide-in-from-bottom-2 duration-150">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </div>
+  );
+}
