@@ -455,30 +455,6 @@ export default function AdminDashboardPage() {
 
             {/* Right: Quick Actions & Profile */}
             <div className="flex items-center gap-2 sm:gap-2.5">
-              {/* "Create Mock Test" Button */}
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(true)}
-                className="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-                </svg>
-                <span className="hidden sm:inline">Create Mock Test</span>
-                <span className="sm:hidden">Create</span>
-              </button>
-
-              {/* View Public Portal */}
-              <Link
-                href="/"
-                className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-gray-200 hover:border-red-200 text-xs font-bold text-gray-700 hover:text-red-600 transition"
-              >
-                <span>Live Site</span>
-                <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                </svg>
-              </Link>
-
               {/* Notifications Dropdown Toggle */}
               <div className="relative">
                 <button
