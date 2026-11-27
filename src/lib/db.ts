@@ -14,6 +14,7 @@ const dbConfig = {
 declare global {
   var _mysqlPool: mysql.Pool | undefined;
   var _mysqlDbInitialized: boolean | undefined;
+  var _mysqlCategoriesInitialized: boolean | undefined;
 }
 
 export function hashPassword(password: string): string {
@@ -157,4 +158,29 @@ export async function initDb(): Promise<void> {
   }
 
   global._mysqlDbInitialized = true;
+}
+
+/**
+ * Ensures the exam_categories table exists even across Next.js hot reloads.
+ */
+export async function ensureExamCategoriesTable(): Promise<void> {
+  if (global._mysqlCategoriesInitialized) return;
+
+  await initDb();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS exam_categories (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(120) NOT NULL,
+      code VARCHAR(60) NOT NULL UNIQUE,
+      target_exams VARCHAR(255) NOT NULL DEFAULT '',
+      display_count VARCHAR(60) NOT NULL DEFAULT '0+ Tests',
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlCategoriesInitialized = true;
 }
