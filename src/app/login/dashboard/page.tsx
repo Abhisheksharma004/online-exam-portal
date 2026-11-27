@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { mockTestsData } from "@/data/mockTests";
-import { MockTest } from "@/types/exam";
+import { ExamCategory, MockTest } from "@/types/exam";
 import { toast } from "@/components/ToastProvider";
 
 type StudentNavSection =
@@ -101,10 +101,28 @@ export default function StudentDashboardPage() {
     pincode: "",
   });
 
-  // Tests Search & Filter
+  // Tests Search & Filter + Live Categories from MySQL
+  const [dbCategories, setDbCategories] = useState<ExamCategory[]>([]);
   const [testCategory, setTestCategory] = useState("ALL");
   const [testSearch, setTestSearch] = useState("");
   const [testStatusFilter, setTestStatusFilter] = useState<"all" | "free" | "attempted">("all");
+
+  useEffect(() => {
+    let isMounted = true;
+    fetch("/api/exam-categories", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (isMounted && data?.success && Array.isArray(data.categories)) {
+          setDbCategories(data.categories);
+        }
+      })
+      .catch(() => {
+        // safe fallback
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Modals & Interactive States
   const [selectedScorecard, setSelectedScorecard] = useState<AttemptRecord | null>(null);
@@ -1645,9 +1663,9 @@ export default function StudentDashboardPage() {
                   </div>
                 </div>
 
-                {/* Category Filter Badges */}
+                {/* Category Filter Badges (Live from MySQL Database) */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold scrollbar-none">
-                  {["ALL", "SSC", "Railway", "Banking", "Teaching", "Defense", "State PSC"].map((cat) => (
+                  {["ALL", ...dbCategories.map((c) => c.id)].map((cat) => (
                     <button
                       key={cat}
                       type="button"
@@ -2485,12 +2503,20 @@ export default function StudentDashboardPage() {
                       onChange={(e) => setStudentProfile({ ...studentProfile, targetExam: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 rounded-md px-3 py-2 text-xs font-medium text-slate-900 outline-none cursor-pointer"
                     >
-                      <option value="SSC CGL & Railway NTPC">SSC CGL &amp; Railway NTPC</option>
-                      <option value="SSC CHSL 10+2">SSC CHSL 10+2</option>
-                      <option value="RRB Group D & ALP">RRB Group D &amp; ALP</option>
-                      <option value="IBPS PO & SBI Clerk">IBPS PO &amp; SBI Clerk</option>
-                      <option value="UPSC CDS / NDA">UPSC CDS / NDA</option>
-                      <option value="State PSC Prelims">State PSC Prelims</option>
+                      {dbCategories.length === 0 ? (
+                        <option value={studentProfile.targetExam}>{studentProfile.targetExam}</option>
+                      ) : (
+                        <>
+                          {!dbCategories.some((c) => c.name === studentProfile.targetExam) && (
+                            <option value={studentProfile.targetExam}>{studentProfile.targetExam}</option>
+                          )}
+                          {dbCategories.map((cat) => (
+                            <option key={cat.id} value={cat.name}>
+                              {cat.name}{cat.targetExams ? ` (${cat.targetExams})` : ""}
+                            </option>
+                          ))}
+                        </>
+                      )}
                     </select>
                   </div>
 

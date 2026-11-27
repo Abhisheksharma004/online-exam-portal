@@ -18,5 +18,6 @@ export interface ExamCategory {
   name: string;
   icon: string;
   count: string;
+  targetExams?: string;
 }
 

@@ -1,11 +1,12 @@
 "use client";
 
 import React from "react";
-import { MockTest } from "@/types/exam";
+import { ExamCategory, MockTest } from "@/types/exam";
 import MockTestCard from "./MockTestCard";
 
 interface MockTestsSectionProps {
   tests: MockTest[];
+  categories: ExamCategory[];
   selectedCategory: string;
   searchQuery: string;
   onSelectCategory: (cat: string) => void;
@@ -15,6 +16,7 @@ interface MockTestsSectionProps {
 
 export default function MockTestsSection({
   tests,
+  categories,
   selectedCategory,
   searchQuery,
   onSelectCategory,
@@ -43,19 +45,19 @@ export default function MockTestsSection({
             </p>
           </div>
 
-          {/* Quick Filter Pill Buttons */}
+          {/* Quick Filter Pill Buttons (Driven live by MySQL categories) */}
           <div className="flex items-center gap-2 flex-wrap">
-            {["ALL", "SSC", "Railway", "Banking", "Teaching"].map((cat) => (
+            {categories.map((cat) => (
               <button
-                key={cat}
-                onClick={() => onSelectCategory(cat)}
+                key={cat.id}
+                onClick={() => onSelectCategory(cat.id)}
                 className={`text-xs font-bold px-3 py-1.5 rounded-md border transition cursor-pointer ${
-                  selectedCategory === cat
+                  selectedCategory === cat.id
                     ? "bg-red-600 text-white border-red-600 shadow-xs"
                     : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                 }`}
               >
-                {cat === "ALL" ? "All Exams" : cat}
+                {cat.id === "ALL" ? "All Exams" : cat.id}
               </button>
             ))}
           </div>

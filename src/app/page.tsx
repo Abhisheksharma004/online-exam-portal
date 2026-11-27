@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import TopAlertBar from "@/components/TopAlertBar";
 import Navbar from "@/components/Navbar";
@@ -15,8 +15,8 @@ import PricingSection from "@/components/PricingSection";
 import FaqSection from "@/components/FaqSection";
 import CtaBanner from "@/components/CtaBanner";
 import Footer from "@/components/Footer";
-import { mockTestsData, categoriesList } from "@/data/mockTests";
-import { MockTest } from "@/types/exam";
+import { mockTestsData } from "@/data/mockTests";
+import { ExamCategory, MockTest } from "@/types/exam";
 
 const subscribeStorage = (callback: () => void) => {
   window.addEventListener("storage", callback);
@@ -38,6 +38,47 @@ export default function HomePage() {
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [loggedOut, setLoggedOut] = useState(false);
+  const [dbCategories, setDbCategories] = useState<ExamCategory[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+
+  const loadLiveCategories = useCallback(async () => {
+    try {
+      const res = await fetch("/api/exam-categories", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.categories)) {
+        setDbCategories(data.categories);
+      }
+    } catch {
+      // keep existing state on transient error
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadLiveCategories();
+    }, 0);
+
+    const handleFocus = () => {
+      void loadLiveCategories();
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [loadLiveCategories]);
+
+  const publicCategories: ExamCategory[] = [
+    {
+      id: "ALL",
+      name: "All Exams",
+      icon: "all",
+      count: `${mockTestsData.length}+ Active Tests`,
+    },
+    ...dbCategories,
+  ];
 
   const storedUser = useSyncExternalStore(subscribeStorage, getStudentSnapshot, getServerSnapshot);
   const loggedInUser = loggedOut ? null : storedUser;
@@ -120,10 +161,11 @@ export default function HomePage() {
       {/* 4. Stats Counter Bar */}
       <StatsBar />
 
-      {/* 5. Exam Categories Filter */}
+      {/* 5. Exam Categories Filter (Live from MySQL Database) */}
       <CategoryFilter
-        categories={categoriesList}
+        categories={publicCategories}
         selectedCategory={selectedCategory}
+        loading={categoriesLoading}
         onSelectCategory={(catId) => {
           setSelectedCategory(catId);
           scrollToTests();
@@ -133,6 +175,7 @@ export default function HomePage() {
       {/* 6. Mock Tests Listing Grid */}
       <MockTestsSection
         tests={filteredTests}
+        categories={publicCategories}
         selectedCategory={selectedCategory}
         searchQuery={searchQuery}
         onSelectCategory={setSelectedCategory}

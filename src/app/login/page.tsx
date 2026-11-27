@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { toast } from "@/components/ToastProvider";
+import { ExamCategory } from "@/types/exam";
 
 export default function LoginPage() {
   // Mode: "signin" or "register"
@@ -26,6 +27,32 @@ export default function LoginPage() {
 
   // State Feedback
   const [isLoading, setIsLoading] = useState(false);
+  const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
+
+  // Fetch live active exam categories from MySQL database
+  useEffect(() => {
+    let isMounted = true;
+    fetch("/api/exam-categories", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !data?.success || !Array.isArray(data.categories)) return;
+        setExamCategories(data.categories);
+        if (data.categories.length > 0) {
+          setRegTargetExam((prev) => {
+            const exists = data.categories.some(
+              (c: ExamCategory) => c.name === prev
+            );
+            return exists ? prev : data.categories[0].name;
+          });
+        }
+      })
+      .catch(() => {
+        // fallback handled silently
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Background session verification (never blocks login form from rendering)
   useEffect(() => {
@@ -552,15 +579,15 @@ export default function LoginPage() {
                     onChange={(e) => setRegTargetExam(e.target.value)}
                     className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3 py-2.5 text-xs text-gray-900 outline-none transition font-medium cursor-pointer"
                   >
-                    <option value="SSC CGL">SSC CGL</option>
-                    <option value="SSC CHSL 10+2">SSC CHSL 10+2</option>
-                    <option value="RRB NTPC">RRB NTPC CBT-1 &amp; 2</option>
-                    <option value="RRB Group D">RRB Group D &amp; ALP</option>
-                    <option value="IBPS PO">IBPS PO / SBI PO</option>
-                    <option value="Banking Clerk">IBPS / SBI Clerk</option>
-                    <option value="CTET & Teaching">CTET &amp; State TET</option>
-                    <option value="UPSC / State PSC">UPSC / State PSC</option>
-                    <option value="Defense (NDA/CDS)">Defense (NDA / CDS)</option>
+                    {examCategories.length === 0 ? (
+                      <option value="SSC CGL">Loading Exam Categories...</option>
+                    ) : (
+                      examCategories.map((cat) => (
+                        <option key={cat.id} value={cat.name}>
+                          {cat.name}{cat.targetExams ? ` (${cat.targetExams})` : ""}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
               </div>

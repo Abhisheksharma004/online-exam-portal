@@ -1,4 +1,4 @@
-import { MockTest, ExamCategory } from "@/types/exam";
+import { MockTest } from "@/types/exam";
 
 export const mockTestsData: MockTest[] = [
   {
@@ -169,13 +169,4 @@ export const mockTestsData: MockTest[] = [
     rating: 4.7,
     tag: "High Yield",
   },
-];
-
-export const categoriesList: ExamCategory[] = [
-  { id: "ALL", name: "All Exams", icon: "all", count: "1,200+ Tests" },
-  { id: "SSC", name: "SSC Exams", icon: "ssc", count: "350+ Tests" },
-  { id: "Railway", name: "Railway (RRB)", icon: "railway", count: "280+ Tests" },
-  { id: "Banking", name: "Banking & Insurance", icon: "banking", count: "240+ Tests" },
-  { id: "Teaching", name: "Teaching (TET/CTET)", icon: "teaching", count: "190+ Tests" },
-  { id: "Defense", name: "Defense & Police", icon: "defense", count: "160+ Tests" },
 ];
