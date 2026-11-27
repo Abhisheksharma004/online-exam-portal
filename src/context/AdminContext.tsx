@@ -2,8 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { mockTestsData } from "@/data/mockTests";
-import { MockTest } from "@/types/exam";
+import { MockTest, TestSection } from "@/types/exam";
 
 export type AdminNavSection =
   | "overview"
@@ -35,13 +34,29 @@ export interface ExamCategoryInput {
   isActive: boolean;
 }
 
+export interface MockTestInput {
+  title: string;
+  category: string;
+  examName: string;
+  sections: Pick<TestSection, "name" | "questions" | "durationMinutes">[];
+  totalMarks: number;
+  negativeMarking: string;
+  languages: string[];
+  isFree: boolean;
+}
+
 interface AdminContextType {
   activeSection: AdminNavSection;
   setActiveSection: (section: AdminNavSection) => void;
   testsList: MockTest[];
-  updateTestsList: (updated: MockTest[]) => void;
+  testsLoading: boolean;
+  testsError: string | null;
+  testsLastSyncedAt: string | null;
   totalTestsCount: number;
-  setTotalTestsCount: React.Dispatch<React.SetStateAction<number>>;
+  refreshMockTests: (silent?: boolean) => Promise<void>;
+  createMockTest: (input: MockTestInput) => Promise<MockTest>;
+  updateMockTest: (dbId: number, input: Partial<MockTestInput>) => Promise<MockTest>;
+  deleteMockTest: (dbId: number) => Promise<void>;
   examCategories: AdminExamCategory[];
   categoriesLoading: boolean;
   categoriesError: string | null;
@@ -60,10 +75,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const [dashboardTab, setDashboardTab] = useState<AdminNavSection>("overview");
-  const [testsList, setTestsList] = useState<MockTest[]>(mockTestsData);
-  const [totalTestsCount, setTotalTestsCount] = useState<number>(mockTestsData.length);
 
-  // Real-time Exam Categories state backed by MySQL (no hardcoded category rows)
+  // Real-time Mock Tests state backed by MySQL (zero hardcoded mock tests)
+  const [testsList, setTestsList] = useState<MockTest[]>([]);
+  const [testsLoading, setTestsLoading] = useState<boolean>(true);
+  const [testsError, setTestsError] = useState<string | null>(null);
+  const [testsLastSyncedAt, setTestsLastSyncedAt] = useState<string | null>(null);
+
+  // Real-time Exam Categories state backed by MySQL (zero hardcoded categories)
   const [examCategories, setExamCategories] = useState<AdminExamCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -94,33 +113,46 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Restore saved mock tests & run initial DB sync + real-time polling for exam categories
+  const refreshMockTests = useCallback(async (silent = false) => {
+    if (!silent) {
+      setTestsLoading(true);
+    }
+    try {
+      const res = await fetch("/api/admin/mock-tests", {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to load mock tests.");
+      }
+      setTestsList(Array.isArray(data.tests) ? data.tests : []);
+      setTestsLastSyncedAt(data.syncedAt || new Date().toISOString());
+      setTestsError(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Database sync error";
+      setTestsError(message);
+    } finally {
+      setTestsLoading(false);
+    }
+  }, []);
+
+  // Initial DB sync + real-time polling every 10s & focus sync
   useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const savedTests = localStorage.getItem("yet_admin_tests_list");
-        if (savedTests) {
-          const parsed = JSON.parse(savedTests);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setTestsList(parsed);
-            setTotalTestsCount(parsed.length);
-          }
-        }
-      } catch {
-        // fallback
-      }
       void refreshExamCategories(false);
+      void refreshMockTests(false);
     }, 0);
 
-    // Real-time background polling every 10s while tab is active
     const pollInterval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "visible") {
         void refreshExamCategories(true);
+        void refreshMockTests(true);
       }
     }, 10000);
 
     const handleFocus = () => {
       void refreshExamCategories(true);
+      void refreshMockTests(true);
     };
     window.addEventListener("focus", handleFocus);
 
@@ -129,7 +161,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       clearInterval(pollInterval);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [refreshExamCategories]);
+  }, [refreshExamCategories, refreshMockTests]);
 
   const createExamCategory = useCallback(
     async (input: ExamCategoryInput): Promise<AdminExamCategory> => {
@@ -181,14 +213,51 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     setLastSyncedAt(new Date().toISOString());
   }, []);
 
-  const updateTestsList = useCallback((updated: MockTest[]) => {
-    setTestsList(updated);
-    setTotalTestsCount(updated.length);
-    try {
-      localStorage.setItem("yet_admin_tests_list", JSON.stringify(updated));
-    } catch {
-      // safe fallback
+  const createMockTest = useCallback(async (input: MockTestInput): Promise<MockTest> => {
+    const res = await fetch("/api/admin/mock-tests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.test) {
+      throw new Error(data.error || "Failed to create mock test.");
     }
+    setTestsList((prev) => [data.test, ...prev]);
+    setTestsLastSyncedAt(new Date().toISOString());
+    return data.test;
+  }, []);
+
+  const updateMockTest = useCallback(
+    async (dbId: number, input: Partial<MockTestInput>): Promise<MockTest> => {
+      const res = await fetch(`/api/admin/mock-tests/${dbId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.test) {
+        throw new Error(data.error || "Failed to update mock test.");
+      }
+      setTestsList((prev) =>
+        prev.map((item) => (item.dbId === dbId ? data.test : item))
+      );
+      setTestsLastSyncedAt(new Date().toISOString());
+      return data.test;
+    },
+    []
+  );
+
+  const deleteMockTest = useCallback(async (dbId: number): Promise<void> => {
+    const res = await fetch(`/api/admin/mock-tests/${dbId}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Failed to delete mock test.");
+    }
+    setTestsList((prev) => prev.filter((item) => item.dbId !== dbId));
+    setTestsLastSyncedAt(new Date().toISOString());
   }, []);
 
   const activeSection: AdminNavSection = pathname?.includes("/exam-categories")
@@ -225,9 +294,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         activeSection,
         setActiveSection,
         testsList,
-        updateTestsList,
-        totalTestsCount,
-        setTotalTestsCount,
+        testsLoading,
+        testsError,
+        testsLastSyncedAt,
+        totalTestsCount: testsList.length,
+        refreshMockTests,
+        createMockTest,
+        updateMockTest,
+        deleteMockTest,
         examCategories,
         categoriesLoading,
         categoriesError,

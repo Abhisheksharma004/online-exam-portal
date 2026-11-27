@@ -15,7 +15,6 @@ import PricingSection from "@/components/PricingSection";
 import FaqSection from "@/components/FaqSection";
 import CtaBanner from "@/components/CtaBanner";
 import Footer from "@/components/Footer";
-import { mockTestsData } from "@/data/mockTests";
 import { ExamCategory, MockTest } from "@/types/exam";
 
 const subscribeStorage = (callback: () => void) => {
@@ -39,14 +38,22 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [loggedOut, setLoggedOut] = useState(false);
   const [dbCategories, setDbCategories] = useState<ExamCategory[]>([]);
+  const [liveTests, setLiveTests] = useState<MockTest[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
 
-  const loadLiveCategories = useCallback(async () => {
+  const loadPublicCatalog = useCallback(async () => {
     try {
-      const res = await fetch("/api/exam-categories", { cache: "no-store" });
-      const data = await res.json();
-      if (res.ok && data.success && Array.isArray(data.categories)) {
-        setDbCategories(data.categories);
+      const [catRes, testsRes] = await Promise.all([
+        fetch("/api/exam-categories", { cache: "no-store" }),
+        fetch("/api/mock-tests", { cache: "no-store" }),
+      ]);
+      const catData = await catRes.json();
+      if (catRes.ok && catData.success && Array.isArray(catData.categories)) {
+        setDbCategories(catData.categories);
+      }
+      const testsData = await testsRes.json();
+      if (testsRes.ok && testsData.success && Array.isArray(testsData.tests)) {
+        setLiveTests(testsData.tests);
       }
     } catch {
       // keep existing state on transient error
@@ -57,25 +64,25 @@ export default function HomePage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void loadLiveCategories();
+      void loadPublicCatalog();
     }, 0);
 
     const handleFocus = () => {
-      void loadLiveCategories();
+      void loadPublicCatalog();
     };
     window.addEventListener("focus", handleFocus);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [loadLiveCategories]);
+  }, [loadPublicCatalog]);
 
   const publicCategories: ExamCategory[] = [
     {
       id: "ALL",
       name: "All Exams",
       icon: "all",
-      count: `${mockTestsData.length}+ Active Tests`,
+      count: `${liveTests.length} Active Tests`,
     },
     ...dbCategories,
   ];
@@ -126,8 +133,8 @@ export default function HomePage() {
     }
   };
 
-  // Filtered Tests
-  const filteredTests = mockTestsData.filter((test) => {
+  // Filtered Tests (Live from MySQL Database)
+  const filteredTests = liveTests.filter((test) => {
     const matchesCat =
       selectedCategory === "ALL" || test.category === selectedCategory;
     const matchesQuery =
@@ -139,7 +146,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-white text-gray-900 flex flex-col font-sans selection:bg-red-100 selection:text-red-700">
       {/* 1. Top Alert Notification Bar */}
-      <TopAlertBar onQuickAction={() => handleStartTest(mockTestsData[0])} />
+      <TopAlertBar onQuickAction={() => handleStartTest(liveTests[0])} />
 
       {/* 2. Navigation Header */}
       <Navbar
@@ -155,7 +162,7 @@ export default function HomePage() {
         onSearchSubmit={scrollToTests}
         onExploreTestsClick={scrollToTests}
         onStartFeaturedTest={(test) => handleStartTest(test)}
-        featuredTest={mockTestsData[0]}
+        featuredTest={liveTests[0]}
       />
 
       {/* 4. Stats Counter Bar */}
@@ -187,7 +194,7 @@ export default function HomePage() {
       />
 
       {/* 7. Interactive Live CBT Demo */}
-      <LiveCbtDemo onOpenFullTest={() => handleStartTest(mockTestsData[0])} />
+      <LiveCbtDemo onOpenFullTest={() => handleStartTest(liveTests[0])} />
 
       {/* 8. Features (Why Choose Us) */}
       <FeaturesSection />

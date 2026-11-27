@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin, AdminExamCategory } from "@/context/AdminContext";
+import AdminActionButtons from "@/components/AdminActionButtons";
 
 export default function AdminExamCategoriesPage() {
   const {
@@ -405,23 +406,13 @@ export default function AdminExamCategoriesPage() {
                         {togglingId === cat.id ? "..." : cat.isActive ? "Active" : "Draft"}
                       </button>
                     </td>
-                    <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setEditingCategory(cat)}
-                        className="text-slate-600 hover:text-red-600 font-bold text-[11px] cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                      <span className="text-slate-300">|</span>
-                      <button
-                        type="button"
-                        disabled={deletingId === cat.id}
-                        onClick={() => void handleDeleteCategory(cat)}
-                        className="text-red-600 hover:text-red-800 font-bold text-[11px] cursor-pointer disabled:opacity-50"
-                      >
-                        {deletingId === cat.id ? "Deleting..." : "Delete"}
-                      </button>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <AdminActionButtons
+                        onEdit={() => setEditingCategory(cat)}
+                        onDelete={() => void handleDeleteCategory(cat)}
+                        isDeleting={deletingId === cat.id}
+                        itemLabel={cat.name}
+                      />
                     </td>
                   </tr>
                 ))

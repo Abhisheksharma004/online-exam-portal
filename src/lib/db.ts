@@ -15,6 +15,7 @@ declare global {
   var _mysqlPool: mysql.Pool | undefined;
   var _mysqlDbInitialized: boolean | undefined;
   var _mysqlCategoriesInitialized: boolean | undefined;
+  var _mysqlMockTestsInitialized: boolean | undefined;
 }
 
 export function hashPassword(password: string): string {
@@ -183,4 +184,52 @@ export async function ensureExamCategoriesTable(): Promise<void> {
   `);
 
   global._mysqlCategoriesInitialized = true;
+}
+
+/**
+ * Ensures mock_tests and mock_test_sections tables exist across hot reloads.
+ */
+export async function ensureMockTestsTables(): Promise<void> {
+  if (global._mysqlMockTestsInitialized) return;
+
+  await ensureExamCategoriesTable();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mock_tests (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      slug VARCHAR(120) NOT NULL UNIQUE,
+      title VARCHAR(255) NOT NULL,
+      category_code VARCHAR(60) NOT NULL,
+      exam_name VARCHAR(120) NOT NULL,
+      total_questions INT NOT NULL DEFAULT 0,
+      total_duration_minutes INT NOT NULL DEFAULT 0,
+      total_marks INT NOT NULL DEFAULT 100,
+      negative_marking VARCHAR(60) NOT NULL DEFAULT '0.50 marks',
+      is_free BOOLEAN NOT NULL DEFAULT TRUE,
+      languages VARCHAR(120) NOT NULL DEFAULT 'English,Hindi',
+      participants INT NOT NULL DEFAULT 0,
+      rating DECIMAL(3,1) NOT NULL DEFAULT 5.0,
+      tag VARCHAR(40) NOT NULL DEFAULT 'Live Now',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mock_test_sections (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      mock_test_id INT NOT NULL,
+      sort_order INT NOT NULL DEFAULT 1,
+      name VARCHAR(150) NOT NULL,
+      questions INT NOT NULL DEFAULT 0,
+      duration_minutes INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT fk_mock_test_sections_test
+        FOREIGN KEY (mock_test_id) REFERENCES mock_tests(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlMockTestsInitialized = true;
 }

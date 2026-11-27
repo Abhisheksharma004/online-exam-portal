@@ -1,4 +1,12 @@
+export interface TestSection {
+  id: string;
+  name: string;
+  questions: number;
+  durationMinutes: number;
+}
+
 export interface MockTest {
+  dbId?: number;
   id: string;
   title: string;
   category: string;
@@ -6,11 +14,15 @@ export interface MockTest {
   questions: number;
   durationMinutes: number;
   totalMarks: number;
+  negativeMarking?: string;
+  sections?: TestSection[];
   languages: string[];
   isFree: boolean;
   participants: number;
   rating: number;
   tag: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ExamCategory {
@@ -20,4 +32,3 @@ export interface ExamCategory {
   count: string;
   targetExams?: string;
 }
-

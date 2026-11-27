@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { mockTestsData } from "@/data/mockTests";
 import { ExamCategory, MockTest } from "@/types/exam";
 import { toast } from "@/components/ToastProvider";
 
@@ -101,19 +100,26 @@ export default function StudentDashboardPage() {
     pincode: "",
   });
 
-  // Tests Search & Filter + Live Categories from MySQL
+  // Tests Search & Filter + Live Categories & Tests from MySQL
   const [dbCategories, setDbCategories] = useState<ExamCategory[]>([]);
+  const [liveMockTests, setLiveMockTests] = useState<MockTest[]>([]);
   const [testCategory, setTestCategory] = useState("ALL");
   const [testSearch, setTestSearch] = useState("");
   const [testStatusFilter, setTestStatusFilter] = useState<"all" | "free" | "attempted">("all");
 
   useEffect(() => {
     let isMounted = true;
-    fetch("/api/exam-categories", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (isMounted && data?.success && Array.isArray(data.categories)) {
-          setDbCategories(data.categories);
+    Promise.all([
+      fetch("/api/exam-categories", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/mock-tests", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([catData, testsData]) => {
+        if (!isMounted) return;
+        if (catData?.success && Array.isArray(catData.categories)) {
+          setDbCategories(catData.categories);
+        }
+        if (testsData?.success && Array.isArray(testsData.tests)) {
+          setLiveMockTests(testsData.tests);
         }
       })
       .catch(() => {
@@ -590,8 +596,8 @@ export default function StudentDashboardPage() {
     }
   };
 
-  // Filtered Mock Tests
-  const filteredTests = mockTestsData.filter((test) => {
+  // Filtered Mock Tests (Live from MySQL)
+  const filteredTests = liveMockTests.filter((test) => {
     const matchesCategory = testCategory === "ALL" || test.category === testCategory;
     const matchesQuery =
       test.title.toLowerCase().includes(testSearch.toLowerCase()) ||
@@ -932,12 +938,12 @@ export default function StudentDashboardPage() {
                       activeSection === "my-tests" ? "bg-white/20 text-white" : "bg-red-50 text-red-600"
                     }`}
                   >
-                    {mockTestsData.length}
+                    {liveMockTests.length}
                   </span>
                 )}
                 {isCollapsed && (
                   <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
-                    My Mock Tests ({mockTestsData.length})
+                    My Mock Tests ({liveMockTests.length})
                   </div>
                 )}
               </button>
@@ -1250,8 +1256,12 @@ export default function StudentDashboardPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const targetTest = mockTestsData[0];
-                        setTestToStart(targetTest);
+                        const targetTest = liveMockTests[0];
+                        if (targetTest) {
+                          setTestToStart(targetTest);
+                        } else {
+                          toast.info("No mock tests available yet.");
+                        }
                       }}
                       className="px-4 py-2.5 rounded-lg bg-white hover:bg-slate-100 text-red-700 font-black text-xs shadow-md transition flex items-center gap-2 cursor-pointer"
                     >
@@ -1882,8 +1892,12 @@ export default function StudentDashboardPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const firstTest = mockTestsData[0];
-                        setTestToStart(firstTest);
+                        const firstTest = liveMockTests[0];
+                        if (firstTest) {
+                          setTestToStart(firstTest);
+                        } else {
+                          toast.info("No mock tests available yet.");
+                        }
                       }}
                       className="px-5 py-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                     >
@@ -3145,7 +3159,7 @@ export default function StudentDashboardPage() {
                 />
               </svg>
               <span className="absolute -top-1.5 -right-2 px-1 rounded-full bg-red-600 text-white text-[9px] font-black leading-none py-0.5">
-                {mockTestsData.length}
+                {liveMockTests.length}
               </span>
               {activeSection === "my-tests" && (
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>

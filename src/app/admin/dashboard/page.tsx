@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { MockTest } from "@/types/exam";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin } from "@/context/AdminContext";
 
@@ -44,7 +43,7 @@ interface QuestionItem {
 }
 
 export default function AdminDashboardPage() {
-  const { activeSection, setActiveSection, testsList, updateTestsList } = useAdmin();
+  const { activeSection, setActiveSection, testsList, createMockTest, deleteMockTest } = useAdmin();
 
   // Search & Filters for Mock Tests
   const [testSearch, setTestSearch] = useState("");
@@ -226,44 +225,50 @@ export default function AdminDashboardPage() {
   ]);
 
   // Handlers
-  const handleCreateMockTest = (e: React.FormEvent) => {
+  const handleCreateMockTest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) {
       toast.error("Please enter a test title.");
       return;
     }
 
-    const created: MockTest = {
-      id: `custom-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      examName: newExamName.trim() || newCategory,
-      questions: Number(newQuestions) || 100,
-      durationMinutes: Number(newDuration) || 60,
-      totalMarks: Number(newTotalMarks) || 200,
-      languages: ["English", "Hindi"],
-      isFree: newIsFree,
-      participants: 0,
-      rating: 5.0,
-      tag: "Live Now",
-    };
+    try {
+      const created = await createMockTest({
+        title: newTitle.trim(),
+        category: newCategory,
+        examName: newExamName.trim() || newCategory,
+        sections: [
+          {
+            name: "Full Test Section",
+            questions: Number(newQuestions) || 100,
+            durationMinutes: Number(newDuration) || 60,
+          },
+        ],
+        totalMarks: Number(newTotalMarks) || 200,
+        negativeMarking: newNegativeMark.trim() || "0.50 marks",
+        languages: ["English", "Hindi"],
+        isFree: newIsFree,
+      });
 
-    const updated = [created, ...testsList];
-    updateTestsList(updated);
-
-    setIsCreateModalOpen(false);
-    setNewTitle("");
-    showToast(`"${created.title}" published to live student test catalog!`);
+      setIsCreateModalOpen(false);
+      setNewTitle("");
+      showToast(`"${created.title}" published to MySQL database!`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to publish mock test.");
+    }
   };
 
-  const handleDeleteTest = (testId: string) => {
+  const handleDeleteTest = async (testId: string) => {
     const toDelete = testsList.find((t) => t.id === testId);
-    if (!toDelete) return;
+    if (!toDelete || !toDelete.dbId) return;
 
     if (confirm(`Are you sure you want to delete "${toDelete.title}"?`)) {
-      const updated = testsList.filter((t) => t.id !== testId);
-      updateTestsList(updated);
-      showToast("Mock test deleted successfully.");
+      try {
+        await deleteMockTest(toDelete.dbId);
+        showToast("Mock test deleted successfully.");
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : "Failed to delete mock test.");
+      }
     }
   };
 

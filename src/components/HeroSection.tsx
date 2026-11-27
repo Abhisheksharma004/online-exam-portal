@@ -8,8 +8,8 @@ interface HeroSectionProps {
   setSearchQuery: (val: string) => void;
   onSearchSubmit: () => void;
   onExploreTestsClick: () => void;
-  onStartFeaturedTest: (test: MockTest) => void;
-  featuredTest: MockTest;
+  onStartFeaturedTest: (test?: MockTest) => void;
+  featuredTest?: MockTest;
 }
 
 export default function HeroSection({
@@ -158,82 +158,97 @@ export default function HeroSection({
                 </span>
               </div>
 
-              <div className="mt-4 space-y-4">
-                <h3 className="text-lg font-bold text-gray-900 leading-snug">
-                  {featuredTest.title}
-                </h3>
+              {featuredTest ? (
+                <div className="mt-4 space-y-4">
+                  <h3 className="text-lg font-bold text-gray-900 leading-snug">
+                    {featuredTest.title}
+                  </h3>
 
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
-                    <span className="text-gray-500 block">Total Questions</span>
-                    <span className="text-sm font-black text-gray-900">
-                      {featuredTest.questions} Multiple Choice Qs
-                    </span>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
+                      <span className="text-gray-500 block">Total Questions</span>
+                      <span className="text-sm font-black text-gray-900">
+                        {featuredTest.questions} Multiple Choice Qs
+                      </span>
+                    </div>
+                    <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
+                      <span className="text-gray-500 block">Duration</span>
+                      <span className="text-sm font-black text-gray-900">
+                        {featuredTest.durationMinutes} Minutes
+                      </span>
+                    </div>
+                    <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
+                      <span className="text-gray-500 block">Max Marks</span>
+                      <span className="text-sm font-black text-gray-900">
+                        {featuredTest.totalMarks} Marks
+                      </span>
+                    </div>
+                    <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
+                      <span className="text-gray-500 block">Exam Category</span>
+                      <span className="text-sm font-black text-red-600 flex items-center gap-1.5 mt-0.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+                        <span>{featuredTest.category}</span>
+                      </span>
+                    </div>
                   </div>
-                  <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
-                    <span className="text-gray-500 block">Duration</span>
-                    <span className="text-sm font-black text-gray-900">
-                      {featuredTest.durationMinutes} Minutes
-                    </span>
-                  </div>
-                  <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
-                    <span className="text-gray-500 block">Max Marks</span>
-                    <span className="text-sm font-black text-gray-900">
-                      {featuredTest.totalMarks} Marks
-                    </span>
-                  </div>
-                  <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
-                    <span className="text-gray-500 block">Active Candidates</span>
-                    <span className="text-sm font-black text-red-600 flex items-center gap-1.5 mt-0.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-                      <span>{featuredTest.participants.toLocaleString()} Online</span>
-                    </span>
-                  </div>
-                </div>
 
-                {/* Section Breakdown */}
-                <div className="text-xs space-y-1.5 pt-1">
-                  <span className="font-bold text-gray-700">Sections Covered:</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium">
-                      Reasoning (25)
-                    </span>
-                    <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium">
-                      General Awareness (25)
-                    </span>
-                    <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium">
-                      Quantitative Aptitude (25)
-                    </span>
-                    <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium">
-                      English (25)
-                    </span>
-                  </div>
-                </div>
+                  {/* Section Breakdown */}
+                  {featuredTest.sections && featuredTest.sections.length > 0 && (
+                    <div className="text-xs space-y-1.5 pt-1">
+                      <span className="font-bold text-gray-700">Sections Covered:</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {featuredTest.sections.map((sec) => (
+                          <span
+                            key={sec.id}
+                            className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium"
+                          >
+                            {sec.name} ({sec.questions})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-                <button
-                  onClick={() => onStartFeaturedTest(featuredTest)}
-                  className="w-full mt-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-md transition shadow-sm shadow-red-200 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>Start Test Now</span>
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                  <button
+                    onClick={() => onStartFeaturedTest(featuredTest)}
+                    className="w-full mt-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-md transition shadow-sm shadow-red-200 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2.2}
-                      d="M14 5l7 7m0 0l-7 7m7-7H3"
-                    />
-                  </svg>
-                </button>
+                    <span>Start Test Now</span>
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2.2}
+                        d="M14 5l7 7m0 0l-7 7m7-7H3"
+                      />
+                    </svg>
+                  </button>
 
-                <p className="text-[11px] text-center text-gray-500">
-                  No credit card required. Start practicing in one click.
-                </p>
-              </div>
+                  <p className="text-[11px] text-center text-gray-500">
+                    No credit card required. Start practicing in one click.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  <h3 className="text-lg font-bold text-gray-900 leading-snug">
+                    Real-Time CBT Mock Test Series
+                  </h3>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Browse competitive exam mock tests organized by sections with live timers, instant scoring, and All India Rank analysis.
+                  </p>
+                  <button
+                    onClick={onExploreTestsClick}
+                    className="w-full mt-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-md transition shadow-sm shadow-red-200 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Explore Exam Categories</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
