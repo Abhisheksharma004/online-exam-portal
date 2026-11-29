@@ -86,11 +86,12 @@ function LiveCbtExamContent() {
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // CBT UX Upgrades: Font Size, Fullscreen, Tab Integrity, Palette Filter
+  // CBT UX Upgrades: Font Size, Fullscreen, Tab Integrity, Palette Filter, Mobile Drawer
   const [fontScale, setFontScale] = useState<"sm" | "md" | "lg">("md");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [paletteScope, setPaletteScope] = useState<"all" | "section">("all");
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
 
   // Result, Rating & Bookmarks State
   const [submittedAttempt, setSubmittedAttempt] = useState<SubmittedAttempt | null>(null);
@@ -388,6 +389,7 @@ function LiveCbtExamContent() {
   const goToQuestion = (idx: number) => {
     if (idx < 0 || idx >= questions.length) return;
     setCurrentIdx(idx);
+    setIsPaletteOpen(false);
     const q = questions[idx];
     if (q) {
       setVisitedIds((prev) => ({ ...prev, [q.id]: true }));
@@ -518,10 +520,10 @@ function LiveCbtExamContent() {
   // POST-SUBMISSION REAL SCORECARD & ANSWER KEY REVIEW
   if (submittedAttempt) {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8 space-y-6">
-        <div className="max-w-5xl mx-auto space-y-6">
+      <div className="min-h-screen bg-slate-50 p-3 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
+        <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
           {/* Header Banner */}
-          <div className="bg-white rounded-xl border border-red-200 shadow-sm p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white rounded-xl border border-red-200 shadow-sm p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div>
               <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Exam Submitted &amp; Saved
@@ -748,7 +750,7 @@ function LiveCbtExamContent() {
                               >
                                 {label}
                               </span>
-                              <span className="truncate">{opt}</span>
+                              <span className="break-words">{opt}</span>
                             </div>
                             {isRightAns && (
                               <span className="text-[10px] font-black text-emerald-700 shrink-0">
@@ -782,8 +784,8 @@ function LiveCbtExamContent() {
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-900">
       {/* Top CBT Exam Bar */}
       <header className="sticky top-0 z-30 bg-red-600 text-white shadow-md">
-        <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded bg-white p-0.5 flex items-center justify-center shrink-0">
               <Image
                 src="/logo.png"
@@ -795,45 +797,82 @@ function LiveCbtExamContent() {
             </div>
             <div className="min-w-0">
               <h1 className="text-xs sm:text-sm font-black truncate">{mockTest.title}</h1>
-              <div className="text-[10px] text-red-100 font-semibold hidden sm:block">
+              <div className="text-[10px] text-red-100 font-semibold hidden sm:block truncate">
                 {mockTest.category} &bull; {questions.length} Questions &bull; {mockTest.totalMarks} Marks
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {tabSwitchCount > 0 && (
-              <span className="hidden md:inline-flex items-center px-2 py-1 rounded bg-amber-400 text-red-950 font-black text-[10px]">
-                Tab Alerts: {tabSwitchCount}
+              <span className="inline-flex items-center px-1.5 sm:px-2 py-1 rounded bg-amber-400 text-red-950 font-black text-[10px]">
+                <span className="sm:hidden">⚠ {tabSwitchCount}</span>
+                <span className="hidden sm:inline">Tab Alerts: {tabSwitchCount}</span>
               </span>
             )}
 
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              className="hidden sm:inline-flex px-2.5 py-1.5 rounded-md bg-red-700 hover:bg-red-800 text-white font-bold text-[11px] transition cursor-pointer"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-md bg-red-700 hover:bg-red-800 text-white font-bold text-[11px] transition cursor-pointer flex items-center justify-center"
               title="Toggle Fullscreen Mode"
+              aria-label="Toggle Fullscreen"
             >
-              {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+              <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d={
+                    isFullscreen
+                      ? "M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25"
+                      : "M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
+                  }
+                />
+              </svg>
+              <span className="hidden sm:inline">
+                {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+              </span>
             </button>
 
             <div
-              className={`px-3 py-1.5 rounded-md font-mono font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-inner ${
+              className={`px-2 sm:px-3 py-1.5 rounded-md font-mono font-black text-[11px] sm:text-sm flex items-center gap-1 sm:gap-1.5 shadow-inner ${
                 isWarningTime
                   ? "bg-amber-300 text-red-900 animate-pulse"
                   : "bg-white text-red-600"
               }`}
             >
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <span>Time Left: {formatClock(secondsLeft)}</span>
+              <span>
+                <span className="hidden sm:inline">Time Left: </span>
+                {formatClock(secondsLeft)}
+              </span>
             </div>
+
+            {/* Mobile & Tablet Question Palette Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsPaletteOpen(true)}
+              className="lg:hidden px-2 sm:px-2.5 py-1.5 rounded-md bg-white/15 hover:bg-white/25 border border-white/30 text-white font-bold text-[11px] flex items-center gap-1.5 transition cursor-pointer"
+              aria-label="Open Question Palette"
+            >
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 7h.01M13 12h4m-8 4h.01M13 16h4"
+                />
+              </svg>
+              <span className="hidden sm:inline">Palette</span>
+            </button>
 
             <button
               type="button"
               onClick={() => setShowSubmitConfirm(true)}
-              className="px-3.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer shadow-xs"
+              className="hidden lg:inline-flex px-3.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer shadow-xs"
             >
               Submit Test
             </button>
@@ -841,7 +880,7 @@ function LiveCbtExamContent() {
         </div>
 
         {/* Section Tabs Bar */}
-        <div className="bg-red-700/90 px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto scrollbar-none text-xs">
+        <div className="bg-red-700/90 px-3 sm:px-6 py-2 flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none text-xs">
           <span className="text-[10px] font-bold uppercase text-red-200 shrink-0 mr-1">
             Sections:
           </span>
@@ -853,7 +892,7 @@ function LiveCbtExamContent() {
                 key={secName}
                 type="button"
                 onClick={() => handleJumpSection(secName)}
-                className={`px-3 py-1 rounded font-bold whitespace-nowrap transition cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1 rounded font-bold whitespace-nowrap transition cursor-pointer text-[11px] sm:text-xs ${
                   isActiveSec
                     ? "bg-white text-red-700 shadow-2xs"
                     : "bg-red-800/70 text-red-100 hover:bg-red-800"
@@ -868,21 +907,21 @@ function LiveCbtExamContent() {
 
       {/* Main 12-Col CBT Grid */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 max-w-[1600px] w-full mx-auto bg-white shadow-sm">
-        {/* Left: Question Statement & Options (8 cols) */}
-        <div className="lg:col-span-8 p-4 sm:p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-200">
+        {/* Left: Question Statement & Options (8 cols desktop, full width mobile/tablet) */}
+        <div className="lg:col-span-8 p-4 sm:p-6 pb-24 lg:pb-6 flex flex-col justify-between lg:border-r border-slate-200">
           {currentQuestion && (
-            <div className="space-y-5">
+            <div className="space-y-4 sm:space-y-5">
               {/* Question Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded bg-red-600 text-white font-black text-xs">
-                    Question {currentIdx + 1} of {questions.length}
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span className="px-2 sm:px-2.5 py-1 rounded bg-red-600 text-white font-black text-[11px] sm:text-xs">
+                    Q {currentIdx + 1} / {questions.length}
                   </span>
-                  <span className="text-xs font-bold text-slate-500">
+                  <span className="text-[11px] sm:text-xs font-bold text-slate-500">
                     {currentQuestion.sectionName}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-xs font-bold">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold">
                   <div className="inline-flex items-center rounded border border-slate-200 bg-slate-50 p-0.5 text-[10px]">
                     {(["sm", "md", "lg"] as const).map((sz) => (
                       <button
@@ -899,18 +938,25 @@ function LiveCbtExamContent() {
                       </button>
                     ))}
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    +{currentQuestion.marks} Marks
+                  <span className="px-1.5 sm:px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                    +{currentQuestion.marks} <span className="hidden sm:inline">Marks</span>
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
-                    -{currentQuestion.negativeMarks} Negative
+                  <span className="px-1.5 sm:px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">
+                    -{currentQuestion.negativeMarks} <span className="hidden sm:inline">Negative</span>
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsPaletteOpen(true)}
+                    className="lg:hidden px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    Q Grid ({paletteCounts.answered}/{questions.length})
+                  </button>
                 </div>
               </div>
 
               {/* Question Statement */}
               <div
-                className={`font-semibold text-slate-900 leading-relaxed whitespace-pre-line ${
+                className={`font-semibold text-slate-900 leading-relaxed whitespace-pre-line break-words ${
                   fontScale === "sm"
                     ? "text-sm sm:text-base"
                     : fontScale === "lg"
@@ -922,7 +968,7 @@ function LiveCbtExamContent() {
               </div>
 
               {/* Options List (Supports 4, 5, or 6 options A-F) */}
-              <div className="space-y-2.5 pt-2">
+              <div className="space-y-2.5 pt-1 sm:pt-2">
                 {currentQuestion.options.map((optText, optIdx) => {
                   const label = getOptionLabel(optIdx);
                   const isSelected = selectedOpt === optIdx;
@@ -932,7 +978,7 @@ function LiveCbtExamContent() {
                       key={label}
                       type="button"
                       onClick={() => handleSelectOption(optIdx)}
-                      className={`w-full text-left p-3.5 rounded-lg border transition flex items-start gap-3 cursor-pointer ${
+                      className={`w-full text-left p-3 sm:p-3.5 min-h-[48px] rounded-lg border transition flex items-start gap-2.5 sm:gap-3 cursor-pointer ${
                         isSelected
                           ? "border-red-600 bg-red-50/70 text-red-950 font-bold shadow-2xs"
                           : "border-slate-200 bg-white hover:border-red-300 hover:bg-slate-50 text-slate-800 font-medium"
@@ -948,7 +994,7 @@ function LiveCbtExamContent() {
                         {label}
                       </span>
                       <span
-                        className={`leading-relaxed pt-0.5 ${
+                        className={`leading-relaxed pt-0.5 break-words ${
                           fontScale === "sm"
                             ? "text-xs sm:text-sm"
                             : fontScale === "lg"
@@ -962,41 +1008,63 @@ function LiveCbtExamContent() {
                   );
                 })}
               </div>
+              {/* Mobile & Tablet Inline Question Actions (kept away from sticky bottom bar to avoid accidental taps) */}
+              <div className="flex lg:hidden items-center justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={selectedOpt === undefined && !markedIds[currentQuestion.id]}
+                  onClick={handleClearResponse}
+                  className="px-3 py-1.5 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-bold text-xs cursor-pointer transition"
+                >
+                  Clear Selection
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMarkAndNext}
+                  className="px-3 py-1.5 rounded-md border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-xs cursor-pointer transition"
+                >
+                  Mark for Review &amp; Next
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Bottom Controls */}
-          <div className="mt-8 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Bottom Controls (Single-row sticky bar on mobile/tablet, full 1-row footer on desktop) */}
+          <div className="fixed lg:static bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-3 py-2.5 sm:px-5 sm:py-3 lg:px-0 lg:py-0 lg:mt-8 lg:pt-4 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] lg:shadow-none flex items-center justify-between gap-2.5 text-xs">
+            <div className="hidden lg:flex items-center gap-2">
               <button
                 type="button"
+                disabled={
+                  !currentQuestion ||
+                  (selectedOpt === undefined && !markedIds[currentQuestion.id])
+                }
                 onClick={handleClearResponse}
-                className="px-3.5 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer transition"
+                className="px-3.5 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-bold cursor-pointer transition text-center"
               >
                 Clear Response
               </button>
               <button
                 type="button"
                 onClick={handleMarkAndNext}
-                className="px-3.5 py-2 rounded-md border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold cursor-pointer transition"
+                className="px-3.5 py-2 rounded-md border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold cursor-pointer transition text-center"
               >
                 Mark for Review &amp; Next
               </button>
             </div>
 
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="grid grid-cols-2 lg:flex lg:items-center gap-2.5 w-full lg:w-auto lg:ml-auto">
               <button
                 type="button"
                 disabled={currentIdx === 0}
                 onClick={() => goToQuestion(currentIdx - 1)}
-                className="px-3.5 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-bold cursor-pointer transition"
+                className="w-full lg:w-auto px-3.5 py-2.5 lg:py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-bold cursor-pointer transition text-center"
               >
-                &larr; Previous
+                &larr; Prev<span className="hidden sm:inline">ious</span>
               </button>
               <button
                 type="button"
                 onClick={handleSaveAndNext}
-                className="px-5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs cursor-pointer transition"
+                className="w-full lg:w-auto px-4 lg:px-5 py-2.5 lg:py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs cursor-pointer transition text-center"
               >
                 {currentIdx + 1 === questions.length ? "Save & Finish" : "Save & Next →"}
               </button>
@@ -1004,16 +1072,46 @@ function LiveCbtExamContent() {
           </div>
         </div>
 
-        {/* Right: Question Palette Sidebar (4 cols) */}
-        <aside className="lg:col-span-4 bg-slate-50 p-4 sm:p-5 flex flex-col justify-between gap-5">
+        {/* Mobile/Tablet Palette Drawer Backdrop */}
+        {isPaletteOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
+            onClick={() => setIsPaletteOpen(false)}
+          />
+        )}
+
+        {/* Right: Responsive Question Palette (Slide-over drawer on mobile/tablet, 4-col sidebar on desktop) */}
+        <aside
+          className={`${
+            isPaletteOpen
+              ? "fixed inset-y-0 right-0 z-50 w-[88vw] max-w-[360px] flex shadow-2xl border-l border-slate-200 animate-in slide-in-from-right duration-200 lg:static lg:z-auto lg:w-auto lg:max-w-none lg:shadow-none lg:border-l-0"
+              : "hidden lg:flex"
+          } lg:col-span-4 bg-slate-50 p-4 sm:p-5 flex-col justify-between gap-4 overflow-y-auto`}
+        >
           <div className="space-y-4">
-            {/* Candidate Pill */}
-            <div className="p-3 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
+            {/* Mobile & Tablet Drawer Header */}
+            <div className="flex lg:hidden items-center justify-between pb-3 border-b border-slate-200">
               <div>
-                <div className="text-[10px] font-bold uppercase text-slate-400">Candidate</div>
-                <div className="text-xs font-black text-slate-900">{studentName}</div>
+                <h2 className="text-sm font-black text-slate-900">Question Palette</h2>
+                <p className="text-[10px] text-slate-500">Tap any number to jump directly</p>
               </div>
-              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+              <button
+                type="button"
+                onClick={() => setIsPaletteOpen(false)}
+                className="w-8 h-8 rounded-md bg-white border border-slate-200 text-slate-600 hover:text-red-600 font-bold text-base flex items-center justify-center cursor-pointer"
+                aria-label="Close Question Palette"
+              >
+                &times;
+              </button>
+            </div>
+
+            {/* Candidate Pill */}
+            <div className="p-3 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Candidate</div>
+                <div className="text-xs font-black text-slate-900 truncate">{studentName}</div>
+              </div>
+              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
                 Live Exam Mode
               </span>
             </div>
@@ -1021,25 +1119,25 @@ function LiveCbtExamContent() {
             {/* Color Status Legend */}
             <div className="grid grid-cols-2 gap-2 text-[11px] font-semibold text-slate-700 bg-white p-3 rounded-lg border border-slate-200">
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded bg-emerald-600 text-white font-black flex items-center justify-center text-[10px]">
+                <span className="w-6 h-6 rounded bg-emerald-600 text-white font-black flex items-center justify-center text-[10px] shrink-0">
                   {paletteCounts.answered}
                 </span>
                 <span>Answered</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded bg-red-600 text-white font-black flex items-center justify-center text-[10px]">
+                <span className="w-6 h-6 rounded bg-red-600 text-white font-black flex items-center justify-center text-[10px] shrink-0">
                   {paletteCounts.notAnswered}
                 </span>
                 <span>Not Answered</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded bg-purple-600 text-white font-black flex items-center justify-center text-[10px]">
+                <span className="w-6 h-6 rounded bg-purple-600 text-white font-black flex items-center justify-center text-[10px] shrink-0">
                   {paletteCounts.review}
                 </span>
                 <span>Marked Review</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded bg-slate-200 text-slate-700 font-black flex items-center justify-center text-[10px]">
+                <span className="w-6 h-6 rounded bg-slate-200 text-slate-700 font-black flex items-center justify-center text-[10px] shrink-0">
                   {paletteCounts.notVisited}
                 </span>
                 <span>Not Visited</span>
@@ -1073,7 +1171,7 @@ function LiveCbtExamContent() {
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-5 sm:grid-cols-6 lg:grid-cols-5 gap-2 max-h-[340px] overflow-y-auto p-1">
+              <div className="grid grid-cols-5 sm:grid-cols-6 lg:grid-cols-5 gap-2 max-h-[45vh] lg:max-h-[340px] overflow-y-auto p-1">
                 {questions.map((q, idx) => {
                   if (
                     paletteScope === "section" &&
@@ -1101,7 +1199,7 @@ function LiveCbtExamContent() {
                       key={q.id}
                       type="button"
                       onClick={() => goToQuestion(idx)}
-                      className={`relative h-9 rounded-md font-black text-xs flex items-center justify-center transition cursor-pointer ${btnClass} ${
+                      className={`relative h-10 sm:h-9 rounded-md font-black text-xs flex items-center justify-center transition cursor-pointer ${btnClass} ${
                         isCurrent ? "ring-2 ring-slate-900 ring-offset-1" : ""
                       }`}
                     >
@@ -1121,8 +1219,11 @@ function LiveCbtExamContent() {
 
           <button
             type="button"
-            onClick={() => setShowSubmitConfirm(true)}
-            className="w-full py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-black text-xs shadow-sm transition cursor-pointer"
+            onClick={() => {
+              setIsPaletteOpen(false);
+              setShowSubmitConfirm(true);
+            }}
+            className="w-full py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-black text-xs shadow-sm transition cursor-pointer shrink-0"
           >
             Submit Final Exam
           </button>
@@ -1131,8 +1232,8 @@ function LiveCbtExamContent() {
 
       {/* Submit Confirmation Modal */}
       {showSubmitConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 text-xs animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 text-xs animate-in slide-in-from-bottom sm:zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900">Confirm Exam Submission</h3>
               <button
@@ -1184,7 +1285,7 @@ function LiveCbtExamContent() {
                 type="button"
                 onClick={() => setShowSubmitConfirm(false)}
                 disabled={isSubmitting}
-                className="px-4 py-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer"
+                className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer"
               >
                 Resume Exam
               </button>
@@ -1192,7 +1293,7 @@ function LiveCbtExamContent() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => void handleSubmitExam()}
-                className="px-5 py-2 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-bold shadow-xs cursor-pointer transition"
+                className="flex-1 sm:flex-none px-5 py-2.5 sm:py-2 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-bold shadow-xs cursor-pointer transition"
               >
                 {isSubmitting ? "Submitting..." : "Confirm & Submit"}
               </button>
