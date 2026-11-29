@@ -16,6 +16,7 @@ declare global {
   var _mysqlDbInitialized: boolean | undefined;
   var _mysqlCategoriesInitialized: boolean | undefined;
   var _mysqlMockTestsInitialized: boolean | undefined;
+  var _mysqlQuestionsInitialized: boolean | undefined;
 }
 
 export function hashPassword(password: string): string {
@@ -232,4 +233,38 @@ export async function ensureMockTestsTables(): Promise<void> {
   `);
 
   global._mysqlMockTestsInitialized = true;
+}
+
+/**
+ * Ensures mock_test_questions table exists across hot reloads.
+ */
+export async function ensureQuestionsTable(): Promise<void> {
+  if (global._mysqlQuestionsInitialized) return;
+
+  await ensureMockTestsTables();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mock_test_questions (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      mock_test_id INT NOT NULL,
+      category_code VARCHAR(60) NOT NULL,
+      section_name VARCHAR(150) NOT NULL,
+      slot_index INT NOT NULL DEFAULT 0,
+      question_text TEXT NOT NULL,
+      options_json TEXT NOT NULL,
+      correct_option INT NOT NULL DEFAULT 0,
+      marks DECIMAL(6,2) NOT NULL DEFAULT 1.00,
+      negative_marks DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+      languages VARCHAR(120) NOT NULL DEFAULT 'English,Hindi',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_questions_mock_test (mock_test_id),
+      CONSTRAINT fk_mock_test_questions_test
+        FOREIGN KEY (mock_test_id) REFERENCES mock_tests(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlQuestionsInitialized = true;
 }

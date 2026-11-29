@@ -1,0 +1,108 @@
+import mysql from "mysql2/promise";
+import { getPool } from "@/lib/db";
+export {
+  computePerQuestionMarks,
+  parseNegativeMarksValue,
+} from "@/lib/questionScoring";
+
+export interface QuestionRecord {
+  id: number;
+  slotIndex: number;
+  categoryCode: string;
+  mockTestId: number;
+  mockTestTitle: string;
+  sectionName: string;
+  languages: string[];
+  questionEn: string;
+  questionHi: string;
+  optionsEn: string[];
+  optionsHi: string[];
+  correctOption: number;
+  marks: number;
+  negativeMarks: number;
+  explanation: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface QuestionDbRow extends mysql.RowDataPacket {
+  id: number;
+  mock_test_id: number;
+  category_code: string;
+  section_name: string;
+  slot_index: number;
+  question_text: string;
+  options_json: string;
+  correct_option: number;
+  marks: number | string;
+  negative_marks: number | string;
+  languages: string;
+  mock_test_title: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export function serializeQuestionRow(row: QuestionDbRow): QuestionRecord {
+  let parsedOptions: string[] = [];
+  try {
+    const raw = JSON.parse(String(row.options_json || "[]")) as unknown;
+    if (Array.isArray(raw)) {
+      parsedOptions = raw.map((o) => String(o ?? ""));
+    }
+  } catch {
+    parsedOptions = [];
+  }
+
+  while (parsedOptions.length < 4) parsedOptions.push("");
+
+  const languages = String(row.languages || "English,Hindi")
+    .split(",")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  return {
+    id: Number(row.id),
+    slotIndex: Number(row.slot_index) || 0,
+    categoryCode: String(row.category_code),
+    mockTestId: Number(row.mock_test_id),
+    mockTestTitle: String(row.mock_test_title || ""),
+    sectionName: String(row.section_name),
+    languages: languages.length > 0 ? languages : ["English", "Hindi"],
+    questionEn: String(row.question_text || ""),
+    questionHi: "",
+    optionsEn: parsedOptions,
+    optionsHi: parsedOptions.map(() => ""),
+    correctOption: Math.min(Math.max(Number(row.correct_option) || 0, 0), parsedOptions.length - 1),
+    marks: Number(row.marks) || 0,
+    negativeMarks: Number(row.negative_marks) || 0,
+    explanation: "",
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
+  };
+}
+
+export async function fetchAllQuestionsFromDb(
+  mockTestId?: number
+): Promise<QuestionRecord[]> {
+  const pool = await getPool();
+  const params: number[] = [];
+  const whereClause =
+    mockTestId !== undefined && Number.isInteger(mockTestId) && mockTestId > 0
+      ? "WHERE q.mock_test_id = ?"
+      : "";
+  if (whereClause) params.push(mockTestId!);
+
+  const [rows] = await pool.query<QuestionDbRow[]>(
+    `SELECT q.id, q.mock_test_id, q.category_code, q.section_name, q.slot_index,
+            q.question_text, q.options_json, q.correct_option, q.marks, q.negative_marks,
+            q.languages, q.created_at, q.updated_at,
+            m.title AS mock_test_title
+     FROM mock_test_questions q
+     INNER JOIN mock_tests m ON q.mock_test_id = m.id
+     ${whereClause}
+     ORDER BY q.mock_test_id DESC, q.id ASC`,
+    params
+  );
+
+  return rows.map(serializeQuestionRow);
+}

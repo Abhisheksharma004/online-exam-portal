@@ -4,6 +4,26 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { usePathname, useRouter } from "next/navigation";
 import { MockTest, TestSection } from "@/types/exam";
 
+export interface UiQuestionItem {
+  id: number;
+  slotIndex?: number;
+  categoryCode: string;
+  mockTestId: number | string;
+  mockTestTitle: string;
+  sectionName: string;
+  languages: string[];
+  questionEn: string;
+  questionHi: string;
+  optionsEn: string[];
+  optionsHi: string[];
+  correctOption: number;
+  marks: number;
+  negativeMarks: number;
+  explanation: string;
+}
+
+export type UiQuestionInput = Omit<UiQuestionItem, "id">;
+
 export type AdminNavSection =
   | "overview"
   | "exam-categories"
@@ -66,6 +86,13 @@ interface AdminContextType {
   createExamCategory: (input: ExamCategoryInput) => Promise<AdminExamCategory>;
   updateExamCategory: (id: number, input: Partial<ExamCategoryInput>) => Promise<AdminExamCategory>;
   deleteExamCategory: (id: number) => Promise<void>;
+  uiQuestions: UiQuestionItem[];
+  questionsLoading: boolean;
+  questionsError: string | null;
+  refreshQuestions: (silent?: boolean) => Promise<void>;
+  saveTestQuestionsBulk: (mockTestId: number | string, items: UiQuestionInput[]) => Promise<number>;
+  deleteTestQuestionsBulk: (mockTestId: number | string) => Promise<void>;
+  deleteUiQuestion: (id: number) => Promise<void>;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
@@ -88,6 +115,82 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [totalDbStudents, setTotalDbStudents] = useState<number>(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  // Real-time Questions State backed by MySQL (/api/admin/questions)
+  const [uiQuestions, setUiQuestions] = useState<UiQuestionItem[]>([]);
+  const [questionsLoading, setQuestionsLoading] = useState<boolean>(true);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
+
+  const refreshQuestions = useCallback(async (silent = false) => {
+    if (!silent) {
+      setQuestionsLoading(true);
+    }
+    try {
+      const res = await fetch("/api/admin/questions", {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to load questions.");
+      }
+      setUiQuestions(Array.isArray(data.questions) ? data.questions : []);
+      setQuestionsError(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Database sync error";
+      setQuestionsError(message);
+    } finally {
+      setQuestionsLoading(false);
+    }
+  }, []);
+
+  const deleteUiQuestion = useCallback(async (id: number): Promise<void> => {
+    const res = await fetch(`/api/admin/questions/${id}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Failed to delete question from database.");
+    }
+    setUiQuestions((prev) => prev.filter((q) => q.id !== id));
+  }, []);
+
+  const deleteTestQuestionsBulk = useCallback(async (mockTestId: number | string): Promise<void> => {
+    const numericTestId = Number(mockTestId);
+    const res = await fetch(`/api/admin/questions?mockTestId=${numericTestId}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Failed to delete questions for mock test.");
+    }
+    setUiQuestions((prev) => prev.filter((q) => String(q.mockTestId) !== String(mockTestId)));
+  }, []);
+
+  const saveTestQuestionsBulk = useCallback(
+    async (mockTestId: number | string, items: UiQuestionInput[]): Promise<number> => {
+      const numericTestId = Number(mockTestId);
+      const res = await fetch("/api/admin/questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mockTestId: numericTestId,
+          items,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to save questions to database.");
+      }
+
+      const savedList: UiQuestionItem[] = Array.isArray(data.questions) ? data.questions : [];
+      setUiQuestions((prev) => [
+        ...savedList,
+        ...prev.filter((q) => String(q.mockTestId) !== String(mockTestId)),
+      ]);
+      return typeof data.savedCount === "number" ? data.savedCount : savedList.length;
+    },
+    []
+  );
 
   const refreshExamCategories = useCallback(async (silent = false) => {
     if (!silent) {
@@ -141,18 +244,21 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     const timer = setTimeout(() => {
       void refreshExamCategories(false);
       void refreshMockTests(false);
+      void refreshQuestions(false);
     }, 0);
 
     const pollInterval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "visible") {
         void refreshExamCategories(true);
         void refreshMockTests(true);
+        void refreshQuestions(true);
       }
     }, 10000);
 
     const handleFocus = () => {
       void refreshExamCategories(true);
       void refreshMockTests(true);
+      void refreshQuestions(true);
     };
     window.addEventListener("focus", handleFocus);
 
@@ -161,7 +267,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       clearInterval(pollInterval);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [refreshExamCategories, refreshMockTests]);
+  }, [refreshExamCategories, refreshMockTests, refreshQuestions]);
 
   const createExamCategory = useCallback(
     async (input: ExamCategoryInput): Promise<AdminExamCategory> => {
@@ -257,6 +363,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       throw new Error(data.error || "Failed to delete mock test.");
     }
     setTestsList((prev) => prev.filter((item) => item.dbId !== dbId));
+    setUiQuestions((prev) => prev.filter((q) => String(q.mockTestId) !== String(dbId)));
     setTestsLastSyncedAt(new Date().toISOString());
   }, []);
 
@@ -264,9 +371,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     ? "exam-categories"
     : pathname?.includes("/mock-tests")
       ? "mock-tests"
-      : dashboardTab === "mock-tests" || dashboardTab === "exam-categories"
-        ? "overview"
-        : dashboardTab;
+      : pathname?.includes("/questions")
+        ? "questions"
+        : dashboardTab === "mock-tests" ||
+            dashboardTab === "exam-categories" ||
+            dashboardTab === "questions"
+          ? "overview"
+          : dashboardTab;
 
   const setActiveSection = useCallback(
     (section: AdminNavSection) => {
@@ -278,9 +389,17 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         if (!pathname?.includes("/mock-tests")) {
           router.push("/admin/dashboard/mock-tests");
         }
+      } else if (section === "questions") {
+        if (!pathname?.includes("/questions")) {
+          router.push("/admin/dashboard/questions");
+        }
       } else {
         setDashboardTab(section);
-        if (pathname?.includes("/mock-tests") || pathname?.includes("/exam-categories")) {
+        if (
+          pathname?.includes("/mock-tests") ||
+          pathname?.includes("/exam-categories") ||
+          pathname?.includes("/questions")
+        ) {
           router.push("/admin/dashboard");
         }
       }
@@ -311,6 +430,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         createExamCategory,
         updateExamCategory,
         deleteExamCategory,
+        uiQuestions,
+        questionsLoading,
+        questionsError,
+        refreshQuestions,
+        saveTestQuestionsBulk,
+        deleteTestQuestionsBulk,
+        deleteUiQuestion,
       }}
     >
       {children}
