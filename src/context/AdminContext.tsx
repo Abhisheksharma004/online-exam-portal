@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { MockTest, TestSection } from "@/types/exam";
+import { MockTest, StudentEnrollmentGroup, TestSection } from "@/types/exam";
 
 export interface UiQuestionItem {
   id: number;
@@ -93,6 +93,12 @@ interface AdminContextType {
   saveTestQuestionsBulk: (mockTestId: number | string, items: UiQuestionInput[]) => Promise<number>;
   deleteTestQuestionsBulk: (mockTestId: number | string) => Promise<void>;
   deleteUiQuestion: (id: number) => Promise<void>;
+  studentEnrollments: StudentEnrollmentGroup[];
+  totalEnrollmentRecords: number;
+  enrollmentsLoading: boolean;
+  enrollmentsError: string | null;
+  refreshEnrollments: (silent?: boolean) => Promise<void>;
+  removeEnrollment: (enrollmentId: number) => Promise<void>;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
@@ -120,6 +126,65 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [uiQuestions, setUiQuestions] = useState<UiQuestionItem[]>([]);
   const [questionsLoading, setQuestionsLoading] = useState<boolean>(true);
   const [questionsError, setQuestionsError] = useState<string | null>(null);
+
+  // Real-time Student Enrollments State (Grouped by Student from MySQL)
+  const [studentEnrollments, setStudentEnrollments] = useState<StudentEnrollmentGroup[]>([]);
+  const [totalEnrollmentRecords, setTotalEnrollmentRecords] = useState<number>(0);
+  const [enrollmentsLoading, setEnrollmentsLoading] = useState<boolean>(true);
+  const [enrollmentsError, setEnrollmentsError] = useState<string | null>(null);
+
+  const refreshEnrollments = useCallback(async (silent = false) => {
+    if (!silent) {
+      setEnrollmentsLoading(true);
+    }
+    try {
+      const res = await fetch("/api/admin/enrollments", {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to load student enrollments.");
+      }
+      setStudentEnrollments(
+        Array.isArray(data.studentEnrollments) ? data.studentEnrollments : []
+      );
+      setTotalEnrollmentRecords(
+        typeof data.totalEnrollmentRecords === "number" ? data.totalEnrollmentRecords : 0
+      );
+      setEnrollmentsError(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Database sync error";
+      setEnrollmentsError(message);
+    } finally {
+      setEnrollmentsLoading(false);
+    }
+  }, []);
+
+  const removeEnrollment = useCallback(
+    async (enrollmentId: number): Promise<void> => {
+      const res = await fetch(`/api/admin/enrollments?enrollmentId=${enrollmentId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to remove enrollment.");
+      }
+      setStudentEnrollments((prev) =>
+        prev
+          .map((group) => {
+            const nextTests = group.tests.filter((t) => t.enrollmentId !== enrollmentId);
+            return {
+              ...group,
+              tests: nextTests,
+              totalEnrolled: nextTests.length,
+            };
+          })
+          .filter((group) => group.tests.length > 0)
+      );
+      setTotalEnrollmentRecords((prev) => Math.max(0, prev - 1));
+    },
+    []
+  );
 
   const refreshQuestions = useCallback(async (silent = false) => {
     if (!silent) {
@@ -245,6 +310,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       void refreshExamCategories(false);
       void refreshMockTests(false);
       void refreshQuestions(false);
+      void refreshEnrollments(false);
     }, 0);
 
     const pollInterval = setInterval(() => {
@@ -252,6 +318,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         void refreshExamCategories(true);
         void refreshMockTests(true);
         void refreshQuestions(true);
+        void refreshEnrollments(true);
       }
     }, 10000);
 
@@ -259,6 +326,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       void refreshExamCategories(true);
       void refreshMockTests(true);
       void refreshQuestions(true);
+      void refreshEnrollments(true);
     };
     window.addEventListener("focus", handleFocus);
 
@@ -267,7 +335,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       clearInterval(pollInterval);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [refreshExamCategories, refreshMockTests, refreshQuestions]);
+  }, [refreshExamCategories, refreshMockTests, refreshQuestions, refreshEnrollments]);
 
   const createExamCategory = useCallback(
     async (input: ExamCategoryInput): Promise<AdminExamCategory> => {
@@ -437,6 +505,12 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         saveTestQuestionsBulk,
         deleteTestQuestionsBulk,
         deleteUiQuestion,
+        studentEnrollments,
+        totalEnrollmentRecords,
+        enrollmentsLoading,
+        enrollmentsError,
+        refreshEnrollments,
+        removeEnrollment,
       }}
     >
       {children}

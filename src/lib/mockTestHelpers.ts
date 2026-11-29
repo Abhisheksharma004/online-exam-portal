@@ -1,5 +1,5 @@
 import mysql from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { ensureEnrollmentsTable, ensureQuestionsTable, getPool } from "@/lib/db";
 import { MockTest, TestSection } from "@/types/exam";
 
 export interface MockTestDbRow extends mysql.RowDataPacket {
@@ -9,12 +9,14 @@ export interface MockTestDbRow extends mysql.RowDataPacket {
   category_code: string;
   exam_name: string;
   total_questions: number;
+  saved_questions_count?: number;
   total_duration_minutes: number;
   total_marks: number;
   negative_marking: string;
   is_free: number | boolean;
   languages: string;
   participants: number;
+  enrolled_count?: number;
   rating: number | string;
   tag: string;
   created_at: Date | string;
@@ -56,6 +58,7 @@ export function serializeMockTestRow(
     category: String(row.category_code),
     examName: String(row.exam_name),
     questions: Number(row.total_questions) || 0,
+    savedQuestionsCount: Number(row.saved_questions_count) || 0,
     durationMinutes: Number(row.total_duration_minutes) || 0,
     totalMarks: Number(row.total_marks) || 0,
     negativeMarking: String(row.negative_marking || "0.50 marks"),
@@ -63,6 +66,7 @@ export function serializeMockTestRow(
     languages: languages.length > 0 ? languages : ["English", "Hindi"],
     isFree: Boolean(row.is_free),
     participants: Number(row.participants) || 0,
+    enrolledCount: Number(row.enrolled_count) || 0,
     rating: Number(row.rating) || 5.0,
     tag: String(row.tag || "Live Now"),
     createdAt: new Date(row.created_at).toISOString(),
@@ -71,13 +75,27 @@ export function serializeMockTestRow(
 }
 
 export async function fetchAllMockTestsFromDb(): Promise<MockTest[]> {
+  await ensureQuestionsTable();
+  await ensureEnrollmentsTable();
   const pool = await getPool();
   const [testRows] = await pool.query<MockTestDbRow[]>(
-    `SELECT id, slug, title, category_code, exam_name, total_questions, total_duration_minutes,
-            total_marks, negative_marking, is_free, languages, participants, rating, tag,
-            created_at, updated_at
-     FROM mock_tests
-     ORDER BY created_at DESC, id DESC`
+    `SELECT m.id, m.slug, m.title, m.category_code, m.exam_name, m.total_questions,
+            m.total_duration_minutes, m.total_marks, m.negative_marking, m.is_free,
+            m.languages, m.participants, m.rating, m.tag, m.created_at, m.updated_at,
+            COALESCE(qc.saved_count, 0) AS saved_questions_count,
+            COALESCE(ec.enrolled_count, 0) AS enrolled_count
+     FROM mock_tests m
+     LEFT JOIN (
+       SELECT mock_test_id, COUNT(*) AS saved_count
+       FROM mock_test_questions
+       GROUP BY mock_test_id
+     ) qc ON qc.mock_test_id = m.id
+     LEFT JOIN (
+       SELECT mock_test_id, COUNT(*) AS enrolled_count
+       FROM mock_test_enrollments
+       GROUP BY mock_test_id
+     ) ec ON ec.mock_test_id = m.id
+     ORDER BY m.created_at DESC, m.id DESC`
   );
 
   if (testRows.length === 0) return [];
@@ -92,13 +110,17 @@ export async function fetchAllMockTestsFromDb(): Promise<MockTest[]> {
 }
 
 export async function fetchSingleMockTestFromDb(testId: number): Promise<MockTest | null> {
+  await ensureQuestionsTable();
+  await ensureEnrollmentsTable();
   const pool = await getPool();
   const [testRows] = await pool.query<MockTestDbRow[]>(
-    `SELECT id, slug, title, category_code, exam_name, total_questions, total_duration_minutes,
-            total_marks, negative_marking, is_free, languages, participants, rating, tag,
-            created_at, updated_at
-     FROM mock_tests
-     WHERE id = ?
+    `SELECT m.id, m.slug, m.title, m.category_code, m.exam_name, m.total_questions,
+            m.total_duration_minutes, m.total_marks, m.negative_marking, m.is_free,
+            m.languages, m.participants, m.rating, m.tag, m.created_at, m.updated_at,
+            (SELECT COUNT(*) FROM mock_test_questions q WHERE q.mock_test_id = m.id) AS saved_questions_count,
+            (SELECT COUNT(*) FROM mock_test_enrollments e WHERE e.mock_test_id = m.id) AS enrolled_count
+     FROM mock_tests m
+     WHERE m.id = ?
      LIMIT 1`,
     [testId]
   );

@@ -17,6 +17,7 @@ declare global {
   var _mysqlCategoriesInitialized: boolean | undefined;
   var _mysqlMockTestsInitialized: boolean | undefined;
   var _mysqlQuestionsInitialized: boolean | undefined;
+  var _mysqlEnrollmentsInitialized: boolean | undefined;
 }
 
 export function hashPassword(password: string): string {
@@ -267,4 +268,35 @@ export async function ensureQuestionsTable(): Promise<void> {
   `);
 
   global._mysqlQuestionsInitialized = true;
+}
+
+/**
+ * Ensures mock_test_enrollments table exists across hot reloads.
+ */
+export async function ensureEnrollmentsTable(): Promise<void> {
+  if (global._mysqlEnrollmentsInitialized) return;
+
+  await ensureMockTestsTables();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mock_test_enrollments (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      mock_test_id INT NOT NULL,
+      status VARCHAR(30) NOT NULL DEFAULT 'enrolled',
+      enrolled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_student_mock_test (student_id, mock_test_id),
+      INDEX idx_enroll_student (student_id),
+      INDEX idx_enroll_mock_test (mock_test_id),
+      CONSTRAINT fk_enroll_student
+        FOREIGN KEY (student_id) REFERENCES students(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_enroll_mock_test
+        FOREIGN KEY (mock_test_id) REFERENCES mock_tests(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlEnrollmentsInitialized = true;
 }

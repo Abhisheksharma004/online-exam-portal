@@ -12,6 +12,7 @@ export interface MockTest {
   category: string;
   examName: string;
   questions: number;
+  savedQuestionsCount?: number;
   durationMinutes: number;
   totalMarks: number;
   negativeMarking?: string;
@@ -19,6 +20,7 @@ export interface MockTest {
   languages: string[];
   isFree: boolean;
   participants: number;
+  enrolledCount?: number;
   rating: number;
   tag: string;
   createdAt?: string;
@@ -31,4 +33,29 @@ export interface ExamCategory {
   icon: string;
   count: string;
   targetExams?: string;
+}
+
+export interface EnrolledTestSummary {
+  enrollmentId: number;
+  mockTestId: number;
+  mockTestTitle: string;
+  categoryCode: string;
+  examName: string;
+  totalQuestions: number;
+  totalMarks: number;
+  status: string;
+  enrolledAt: string;
+}
+
+export interface StudentEnrollmentGroup {
+  studentId: number;
+  studentName: string;
+  studentEmail: string;
+  studentPhone: string;
+  targetExam: string;
+  passTier: string;
+  location: string;
+  totalEnrolled: number;
+  lastEnrolledAt: string;
+  tests: EnrolledTestSummary[];
 }
