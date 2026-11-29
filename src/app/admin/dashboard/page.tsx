@@ -1409,8 +1409,17 @@ export default function AdminDashboardPage() {
                     <div className="font-bold text-slate-900 text-xs mt-1 truncate">
                       {item.mockTestTitle}
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      {item.totalQuestions} Qs &bull; {item.totalMarks} Marks
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 mt-1">
+                      <span>{item.totalQuestions} Qs &bull; {item.totalMarks} Marks</span>
+                      {item.latestScore !== null && item.latestScore !== undefined ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
+                          Attempted: {item.latestScore}/{item.totalMarks} ({item.latestAccuracy ?? 0}% Acc)
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[10px]">
+                          Enrolled &bull; Not Attempted Yet
+                        </span>
+                      )}
                     </div>
                   </div>
 

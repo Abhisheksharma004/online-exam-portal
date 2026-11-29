@@ -45,6 +45,8 @@ export interface EnrolledTestSummary {
   totalMarks: number;
   status: string;
   enrolledAt: string;
+  latestScore?: number | null;
+  latestAccuracy?: number | null;
 }
 
 export interface StudentEnrollmentGroup {

@@ -18,6 +18,9 @@ declare global {
   var _mysqlMockTestsInitialized: boolean | undefined;
   var _mysqlQuestionsInitialized: boolean | undefined;
   var _mysqlEnrollmentsInitialized: boolean | undefined;
+  var _mysqlAttemptsInitialized: boolean | undefined;
+  var _mysqlRatingsInitialized: boolean | undefined;
+  var _mysqlBookmarksInitialized: boolean | undefined;
 }
 
 export function hashPassword(password: string): string {
@@ -299,4 +302,101 @@ export async function ensureEnrollmentsTable(): Promise<void> {
   `);
 
   global._mysqlEnrollmentsInitialized = true;
+}
+
+/**
+ * Ensures mock_test_attempts table exists across hot reloads.
+ */
+export async function ensureAttemptsTable(): Promise<void> {
+  if (global._mysqlAttemptsInitialized) return;
+
+  await ensureQuestionsTable();
+  await ensureEnrollmentsTable();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mock_test_attempts (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      mock_test_id INT NOT NULL,
+      score DECIMAL(8,2) NOT NULL DEFAULT 0.00,
+      total_marks INT NOT NULL DEFAULT 100,
+      correct_count INT NOT NULL DEFAULT 0,
+      incorrect_count INT NOT NULL DEFAULT 0,
+      unattempted_count INT NOT NULL DEFAULT 0,
+      accuracy DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+      time_spent_seconds INT NOT NULL DEFAULT 0,
+      answers_json LONGTEXT NOT NULL,
+      subject_breakdown_json TEXT NOT NULL,
+      submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_attempt_student (student_id),
+      INDEX idx_attempt_mock_test (mock_test_id),
+      CONSTRAINT fk_attempt_student
+        FOREIGN KEY (student_id) REFERENCES students(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_attempt_mock_test
+        FOREIGN KEY (mock_test_id) REFERENCES mock_tests(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlAttemptsInitialized = true;
+}
+
+/**
+ * Ensures mock_test_ratings table exists across hot reloads.
+ */
+export async function ensureRatingsTable(): Promise<void> {
+  if (global._mysqlRatingsInitialized) return;
+
+  await ensureMockTestsTables();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mock_test_ratings (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      mock_test_id INT NOT NULL,
+      rating TINYINT NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_student_rating (student_id, mock_test_id),
+      CONSTRAINT fk_rating_student
+        FOREIGN KEY (student_id) REFERENCES students(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_rating_mock_test
+        FOREIGN KEY (mock_test_id) REFERENCES mock_tests(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlRatingsInitialized = true;
+}
+
+/**
+ * Ensures student_bookmarks table exists across hot reloads.
+ */
+export async function ensureBookmarksTable(): Promise<void> {
+  if (global._mysqlBookmarksInitialized) return;
+
+  await ensureQuestionsTable();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS student_bookmarks (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      question_id INT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_student_bookmark (student_id, question_id),
+      INDEX idx_bookmark_student (student_id),
+      CONSTRAINT fk_bookmark_student
+        FOREIGN KEY (student_id) REFERENCES students(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_bookmark_question
+        FOREIGN KEY (question_id) REFERENCES mock_test_questions(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlBookmarksInitialized = true;
 }

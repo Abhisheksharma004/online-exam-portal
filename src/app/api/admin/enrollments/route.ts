@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
-import { ensureEnrollmentsTable, getPool } from "@/lib/db";
+import { ensureAttemptsTable, ensureEnrollmentsTable, getPool } from "@/lib/db";
 import { verifyAdminSession } from "@/lib/adminAuth";
 import { EnrolledTestSummary, StudentEnrollmentGroup } from "@/types/exam";
 
@@ -22,6 +22,8 @@ interface AdminEnrollmentJoinRow extends mysql.RowDataPacket {
   mock_test_exam_name: string;
   total_questions: number;
   total_marks: number;
+  latest_score: number | string | null;
+  latest_accuracy: number | string | null;
 }
 
 export async function GET(request: NextRequest) {
@@ -35,6 +37,7 @@ export async function GET(request: NextRequest) {
     }
 
     await ensureEnrollmentsTable();
+    await ensureAttemptsTable();
     const pool = await getPool();
 
     const [rows] = await pool.query<AdminEnrollmentJoinRow[]>(
@@ -43,7 +46,13 @@ export async function GET(request: NextRequest) {
               s.target_exam AS student_target_exam, s.pass_tier AS student_pass_tier,
               s.city AS student_city, s.state AS student_state,
               m.title AS mock_test_title, m.category_code AS mock_test_category,
-              m.exam_name AS mock_test_exam_name, m.total_questions, m.total_marks
+              m.exam_name AS mock_test_exam_name, m.total_questions, m.total_marks,
+              (SELECT a.score FROM mock_test_attempts a
+               WHERE a.student_id = e.student_id AND a.mock_test_id = e.mock_test_id
+               ORDER BY a.submitted_at DESC, a.id DESC LIMIT 1) AS latest_score,
+              (SELECT a.accuracy FROM mock_test_attempts a
+               WHERE a.student_id = e.student_id AND a.mock_test_id = e.mock_test_id
+               ORDER BY a.submitted_at DESC, a.id DESC LIMIT 1) AS latest_accuracy
        FROM mock_test_enrollments e
        INNER JOIN students s ON e.student_id = s.id
        INNER JOIN mock_tests m ON e.mock_test_id = m.id
@@ -68,6 +77,14 @@ export async function GET(request: NextRequest) {
         totalMarks: Number(row.total_marks) || 0,
         status: String(row.status || "enrolled"),
         enrolledAt,
+        latestScore:
+          row.latest_score !== null && row.latest_score !== undefined
+            ? Number(row.latest_score)
+            : null,
+        latestAccuracy:
+          row.latest_accuracy !== null && row.latest_accuracy !== undefined
+            ? Number(row.latest_accuracy)
+            : null,
       };
 
       const existing = groupMap.get(studentId);

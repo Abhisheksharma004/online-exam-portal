@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { ExamCategory, MockTest } from "@/types/exam";
 import { toast } from "@/components/ToastProvider";
 
@@ -41,23 +42,32 @@ interface AttemptRecord {
   }[];
 }
 
-interface BilingualQuestion {
-  id: string;
-  subject: string;
-  topic: string;
-  exam: string;
-  difficulty: "Easy" | "Moderate" | "Hard";
-  questionEn: string;
-  questionHi: string;
-  optionsEn: string[];
-  optionsHi: string[];
+interface BookmarkedQuestionRecord {
+  bookmarkId: number;
+  questionId: number;
+  sectionName: string;
+  questionText: string;
+  options: string[];
   correctOption: number;
-  userSelectedOption?: number;
-  explanationEn: string;
-  explanationHi: string;
+  mockTestId: number;
+  mockTestTitle: string;
+  categoryCode: string;
+  createdAt: string;
+}
+
+interface AttemptReviewQuestion {
+  id: number;
+  sectionName: string;
+  questionText: string;
+  options: string[];
+  correctOption: number;
+  selectedOption: number | null;
+  marks: number;
+  negativeMarks: number;
 }
 
 export default function StudentDashboardPage() {
+  const router = useRouter();
   // Navigation State
   const [activeSection, setActiveSection] = useState<StudentNavSection>("overview");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -112,9 +122,18 @@ export default function StudentDashboardPage() {
   const [allTestsTier, setAllTestsTier] = useState<"all" | "free" | "pro">("all");
   const [enrolledTestKeys, setEnrolledTestKeys] = useState<string[]>([]);
   const [enrollingTestKey, setEnrollingTestKey] = useState<string | null>(null);
+  // Real Attempt History, Bookmarks & Attempt Review State (Synced from MySQL)
+  const [attemptHistory, setAttemptHistory] = useState<AttemptRecord[]>([]);
+  const [savedBookmarks, setSavedBookmarks] = useState<BookmarkedQuestionRecord[]>([]);
+  const [bookmarkedQuestionIds, setBookmarkedQuestionIds] = useState<number[]>([]);
+  const [selectedSolutionAttemptId, setSelectedSolutionAttemptId] = useState<string>("");
+  const [solutionReviewQuestions, setSolutionReviewQuestions] = useState<AttemptReviewQuestion[]>([]);
+  const [solutionAttemptMeta, setSolutionAttemptMeta] = useState<AttemptRecord | null>(null);
+  const [solutionLoading, setSolutionLoading] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
+    let initialReviewLoaded = false;
 
     const fetchStudentCatalog = () => {
       Promise.all([
@@ -123,8 +142,14 @@ export default function StudentDashboardPage() {
         fetch("/api/student/enrollments", { cache: "no-store" }).then((r) =>
           r.ok ? r.json() : null
         ),
+        fetch("/api/student/attempts", { cache: "no-store" }).then((r) =>
+          r.ok ? r.json() : null
+        ),
+        fetch("/api/student/bookmarks", { cache: "no-store" }).then((r) =>
+          r.ok ? r.json() : null
+        ),
       ])
-        .then(([catData, testsData, enrollData]) => {
+        .then(([catData, testsData, enrollData, attData, bmData]) => {
           if (!isMounted) return;
           if (catData?.success && Array.isArray(catData.categories)) {
             setDbCategories(catData.categories);
@@ -134,6 +159,38 @@ export default function StudentDashboardPage() {
           }
           if (enrollData?.success && Array.isArray(enrollData.enrolledTestIds)) {
             setEnrolledTestKeys(enrollData.enrolledTestIds.map((id: number) => String(id)));
+          }
+          if (attData?.success && Array.isArray(attData.attempts)) {
+            setAttemptHistory(attData.attempts);
+            if (!initialReviewLoaded && attData.attempts.length > 0) {
+              initialReviewLoaded = true;
+              const latestAtt = attData.attempts[0] as AttemptRecord;
+              setSelectedSolutionAttemptId(latestAtt.id);
+              fetch(`/api/student/attempts?attemptId=${encodeURIComponent(latestAtt.id)}`, {
+                cache: "no-store",
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((revData) => {
+                  if (!isMounted || !revData?.success) return;
+                  if (Array.isArray(revData.reviewQuestions)) {
+                    setSolutionReviewQuestions(revData.reviewQuestions);
+                  }
+                  if (revData.attempt) {
+                    setSolutionAttemptMeta(revData.attempt);
+                  }
+                })
+                .catch(() => {
+                  // safe fallback
+                });
+            }
+          }
+          if (bmData?.success) {
+            if (Array.isArray(bmData.bookmarks)) {
+              setSavedBookmarks(bmData.bookmarks);
+            }
+            if (Array.isArray(bmData.bookmarkedQuestionIds)) {
+              setBookmarkedQuestionIds(bmData.bookmarkedQuestionIds);
+            }
           }
         })
         .catch(() => {
@@ -162,10 +219,6 @@ export default function StudentDashboardPage() {
   const [selectedScorecard, setSelectedScorecard] = useState<AttemptRecord | null>(null);
   const [testToStart, setTestToStart] = useState<MockTest | null>(null);
   const [selectedSolutionSubject, setSelectedSolutionSubject] = useState("ALL");
-  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([
-    "QB-QA-101",
-    "QB-RE-204",
-  ]);
 
   const showToast = (msg: string) => {
     toast.success(msg);
@@ -307,190 +360,6 @@ export default function StudentDashboardPage() {
     };
   }, []);
 
-  // Attempt History Records
-  const [attemptHistory] = useState<AttemptRecord[]>([
-    {
-      id: "ATT-8901",
-      testId: "ssc-cgl-01",
-      testTitle: "SSC CGL 2026 Tier-1 : Full Length Mock Test 01",
-      category: "SSC",
-      date: "Today, 11:30 AM",
-      score: 164.5,
-      totalMarks: 200,
-      accuracy: 88.4,
-      percentile: 98.65,
-      airRank: 142,
-      totalCandidates: 14820,
-      timeSpentMinutes: 54,
-      correctCount: 84,
-      incorrectCount: 11,
-      unattemptedCount: 5,
-      subjectBreakdown: [
-        { subject: "Quantitative Aptitude", score: "44.0 / 50", accuracy: "91%", topperScore: "48.5 / 50" },
-        { subject: "Reasoning Ability", score: "47.5 / 50", accuracy: "96%", topperScore: "50.0 / 50" },
-        { subject: "English Comprehension", score: "42.0 / 50", accuracy: "86%", topperScore: "47.0 / 50" },
-        { subject: "General Awareness", score: "31.0 / 50", accuracy: "74%", topperScore: "41.0 / 50" },
-      ],
-    },
-    {
-      id: "ATT-8842",
-      testId: "rrb-ntpc-01",
-      testTitle: "RRB NTPC CBT-1 : All India Live Mega Mock",
-      category: "Railway",
-      date: "Yesterday, 06:15 PM",
-      score: 82.0,
-      totalMarks: 100,
-      accuracy: 86.2,
-      percentile: 97.4,
-      airRank: 310,
-      totalCandidates: 18920,
-      timeSpentMinutes: 78,
-      correctCount: 84,
-      incorrectCount: 13,
-      unattemptedCount: 3,
-      subjectBreakdown: [
-        { subject: "Mathematics", score: "27.5 / 30", accuracy: "92%", topperScore: "30.0 / 30" },
-        { subject: "General Intelligence & Reasoning", score: "28.0 / 30", accuracy: "94%", topperScore: "29.5 / 30" },
-        { subject: "General Awareness", score: "26.5 / 40", accuracy: "72%", topperScore: "36.0 / 40" },
-      ],
-    },
-    {
-      id: "ATT-8719",
-      testId: "ssc-chsl-01",
-      testTitle: "SSC CHSL 10+2 Tier-1 : Speed Drill Mock Test",
-      category: "SSC",
-      date: "3 days ago",
-      score: 158.0,
-      totalMarks: 200,
-      accuracy: 84.8,
-      percentile: 96.1,
-      airRank: 428,
-      totalCandidates: 11250,
-      timeSpentMinutes: 58,
-      correctCount: 82,
-      incorrectCount: 15,
-      unattemptedCount: 3,
-      subjectBreakdown: [
-        { subject: "Quantitative Aptitude", score: "41.5 / 50", accuracy: "86%", topperScore: "49.0 / 50" },
-        { subject: "Reasoning Ability", score: "46.0 / 50", accuracy: "94%", topperScore: "50.0 / 50" },
-        { subject: "English Language", score: "40.5 / 50", accuracy: "84%", topperScore: "46.5 / 50" },
-        { subject: "General Knowledge", score: "30.0 / 50", accuracy: "70%", topperScore: "39.0 / 50" },
-      ],
-    },
-    {
-      id: "ATT-8604",
-      testId: "ibps-po-01",
-      testTitle: "IBPS PO Prelims : Speed Booster Mock Test",
-      category: "Banking",
-      date: "5 days ago",
-      score: 66.75,
-      totalMarks: 100,
-      accuracy: 81.5,
-      percentile: 93.8,
-      airRank: 520,
-      totalCandidates: 8430,
-      timeSpentMinutes: 56,
-      correctCount: 71,
-      incorrectCount: 17,
-      unattemptedCount: 12,
-      subjectBreakdown: [
-        { subject: "Quantitative Aptitude", score: "24.5 / 35", accuracy: "84%", topperScore: "32.0 / 35" },
-        { subject: "Reasoning Ability", score: "26.0 / 35", accuracy: "86%", topperScore: "33.5 / 35" },
-        { subject: "English Language", score: "16.25 / 30", accuracy: "71%", topperScore: "26.0 / 30" },
-      ],
-    },
-  ]);
-
-  // Bilingual Question Bank for Solution & Bookmarks
-  const [bilingualQuestions] = useState<BilingualQuestion[]>([
-    {
-      id: "QB-QA-101",
-      subject: "Quantitative Aptitude",
-      topic: "Compound Interest & Simple Interest",
-      exam: "SSC CGL / RRB NTPC",
-      difficulty: "Moderate",
-      questionEn:
-        "The difference between simple interest and compound interest on a certain sum of money for 2 years at 10% per annum is ₹120. Find the principal sum.",
-      questionHi:
-        "किसी निश्चित धनराशि पर 10% वार्षिक ब्याज की दर से 2 वर्षों के साधारण ब्याज और चक्रवृद्धि ब्याज का अंतर ₹120 है। वह धनराशि ज्ञात कीजिए।",
-      optionsEn: ["₹10,000", "₹12,000", "₹14,400", "₹15,000"],
-      optionsHi: ["₹10,000", "₹12,000", "₹14,400", "₹15,000"],
-      correctOption: 1,
-      userSelectedOption: 1,
-      explanationEn:
-        "Formula for 2-year CI & SI difference: D = P * (R / 100)^2. Here D = 120, R = 10%. 120 = P * (10 / 100)^2 = P * (1 / 100) => P = 120 * 100 = ₹12,000. Hence, Option B is correct.",
-      explanationHi:
-        "2 वर्षों के लिए चक्रवृद्धि ब्याज और साधारण ब्याज के अंतर का सूत्र: D = P * (R / 100)^2 होता है। यहाँ D = 120, R = 10% है। 120 = P * (1/100) => P = 120 * 100 = ₹12,000. अतः विकल्प B सही उत्तर है।",
-    },
-    {
-      id: "QB-RE-204",
-      subject: "Reasoning Ability",
-      topic: "Syllogism & Deductive Logic",
-      exam: "IBPS PO / SSC CGL",
-      difficulty: "Hard",
-      questionEn:
-        "Statements: All circles are triangles. Some triangles are rectangles. Conclusion: (I) Some circles are rectangles. (II) Some rectangles are triangles.",
-      questionHi:
-        "कथन: सभी वृत्त त्रिभुज हैं। कुछ त्रिभुज आयत हैं। निष्कर्ष: (I) कुछ वृत्त आयत हैं। (II) कुछ आयत त्रिभुज हैं।",
-      optionsEn: ["Only I follows", "Only II follows", "Both I and II follow", "Neither I nor II follows"],
-      optionsHi: ["केवल I अनुसरण करता है", "केवल II अनुसरण करता है", "I और II दोनों अनुसरण करते हैं", "न तो I न ही II अनुसरण करता है"],
-      correctOption: 1,
-      userSelectedOption: 1,
-      explanationEn:
-        "From the given Venn diagram, Circles lie entirely inside Triangles. Triangles partially intersect Rectangles. There is no definite intersection given between Circles and Rectangles, so (I) does not follow. Rectangles intersect Triangles, so (II) definitively follows.",
-      explanationHi:
-        "वेन आरेख के अनुसार: सभी वृत्त त्रिभुज के अंदर हैं। कुछ त्रिभुज आयत हैं। वृत्त और आयत के बीच कोई निश्चित संबंध नहीं दिया गया है, इसलिए निष्कर्ष (I) संदिग्ध है और अनुसरण नहीं करता। चूंकि त्रिभुज और आयत में उभयनिष्ठ भाग है, इसलिए निष्कर्ष (II) निश्चित रूप से सही है।",
-    },
-    {
-      id: "QB-GA-318",
-      subject: "General Awareness",
-      topic: "Indian Polity & Constitution",
-      exam: "SSC / Railway / State PSC",
-      difficulty: "Easy",
-      questionEn:
-        "Under which Article of the Constitution of India can the President declare a Financial Emergency?",
-      questionHi:
-        "भारत के संविधान के किस अनुच्छेद के तहत राष्ट्रपति वित्तीय आपातकाल की घोषणा कर सकते हैं?",
-      optionsEn: ["Article 352", "Article 356", "Article 360", "Article 368"],
-      optionsHi: ["अनुच्छेद 352", "अनुच्छेद 356", "अनुच्छेद 360", "अनुच्छेद 368"],
-      correctOption: 2,
-      userSelectedOption: 2,
-      explanationEn:
-        "Article 360 of the Indian Constitution empowers the President to proclaim a Financial Emergency if the financial stability or credit of India or any part thereof is threatened. Article 352 is for National Emergency, Article 356 is for President's Rule (State Emergency), and Article 368 relates to Constitutional Amendments.",
-      explanationHi:
-        "भारतीय संविधान का अनुच्छेद 360 राष्ट्रपति को वित्तीय आपातकाल लगाने का अधिकार देता है। अनुच्छेद 352 राष्ट्रीय आपातकाल से संबंधित है, अनुच्छेद 356 राज्य आपातकाल (राष्ट्रपति शासन) से संबंधित है, और अनुच्छेद 368 संविधान संशोधन से संबंधित है।",
-    },
-    {
-      id: "QB-EN-412",
-      subject: "English Language",
-      topic: "Idioms & Phrases",
-      exam: "SSC CGL / CHSL",
-      difficulty: "Moderate",
-      questionEn:
-        "Select the option that best expresses the meaning of the given idiom: 'To burn the midnight oil'",
-      questionHi:
-        "दिए गए मुहावरे का सही अर्थ व्यक्त करने वाला विकल्प चुनें: 'To burn the midnight oil'",
-      optionsEn: [
-        "To waste resources unnecessarily",
-        "To work or study hard late into the night",
-        "To light lamps during power cuts",
-        "To start a new business venture",
-      ],
-      optionsHi: [
-        "संसाधनों को अनावश्यक रूप से बर्बाद करना",
-        "देर रात तक कड़ी मेहनत या पढ़ाई करना",
-        "बिजली जाने पर दीपक जलाना",
-        "एक नया व्यापार उद्यम शुरू करना",
-      ],
-      correctOption: 1,
-      userSelectedOption: 1,
-      explanationEn:
-        "The idiom 'To burn the midnight oil' means to stay up late working or studying. In historical times, people burned oil lamps to work after dark.",
-      explanationHi:
-        "मुहावरे 'To burn the midnight oil' का अर्थ देर रात तक कठिन परिश्रम या अध्ययन करना होता है। अतः सही विकल्प B है।",
-    },
-  ]);
-
   // Live All India Mock Test Arena
   const liveMockEvent = {
     title: "All India SSC CGL 2026 Tier-1 Super Mega Mock (Live National CBT)",
@@ -512,14 +381,60 @@ export default function StudentDashboardPage() {
     { rank: 5, name: "Aman Preet Singh", state: "Punjab", score: "182.5 / 200", accuracy: "94.2%", time: "57m" },
   ];
 
-  // Bookmark Toggle
-  const toggleBookmark = (id: string) => {
-    if (bookmarkedIds.includes(id)) {
-      setBookmarkedIds(bookmarkedIds.filter((bId) => bId !== id));
-      showToast("Question removed from bookmarks.");
-    } else {
-      setBookmarkedIds([...bookmarkedIds, id]);
-      showToast("Question saved to Tricky Questions Bookmarks!");
+  // Real MySQL Bookmark Toggle
+  const toggleBookmark = async (questionId: number) => {
+    try {
+      const res = await fetch("/api/student/bookmarks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.error || "Failed to update bookmark.");
+        return;
+      }
+      if (Array.isArray(data.bookmarks)) {
+        setSavedBookmarks(data.bookmarks);
+      }
+      if (Array.isArray(data.bookmarkedQuestionIds)) {
+        setBookmarkedQuestionIds(data.bookmarkedQuestionIds);
+      }
+      toast.success(data.bookmarked ? "Question saved to Tricky Bookmarks!" : "Question removed from bookmarks.");
+    } catch {
+      toast.error("Network error while saving bookmark.");
+    }
+  };
+
+  // Load real question-by-question review for a submitted attempt
+  const loadAttemptSolutions = async (attemptId: string) => {
+    if (!attemptId) return;
+    setSelectedSolutionAttemptId(attemptId);
+    setSelectedSolutionSubject("ALL");
+    setSolutionLoading(true);
+    try {
+      const res = await fetch(`/api/student/attempts?attemptId=${encodeURIComponent(attemptId)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSolutionReviewQuestions(Array.isArray(data.reviewQuestions) ? data.reviewQuestions : []);
+        setSolutionAttemptMeta(data.attempt || null);
+      } else {
+        toast.error(data.error || "Unable to load attempt solutions.");
+      }
+    } catch {
+      toast.error("Failed to fetch attempt solutions.");
+    } finally {
+      setSolutionLoading(false);
+    }
+  };
+
+  const handleOpenSolutions = (attemptId?: string) => {
+    setActiveSection("solutions");
+    const targetId = attemptId || selectedSolutionAttemptId || attemptHistory[0]?.id;
+    if (targetId) {
+      void loadAttemptSolutions(targetId);
     }
   };
 
@@ -716,6 +631,80 @@ export default function StudentDashboardPage() {
           : !test.isFree;
     return matchesCategory && matchesQuery && matchesTier;
   });
+
+  // Derived Real Analytics Metrics from Submitted Attempts
+  const totalAttemptsCount = attemptHistory.length;
+  const avgAccuracy =
+    totalAttemptsCount > 0
+      ? Number(
+          (attemptHistory.reduce((sum, a) => sum + a.accuracy, 0) / totalAttemptsCount).toFixed(1)
+        )
+      : 0;
+  const avgTimeMinutes =
+    totalAttemptsCount > 0
+      ? Math.round(
+          attemptHistory.reduce((sum, a) => sum + a.timeSpentMinutes, 0) / totalAttemptsCount
+        )
+      : 0;
+  const bestRankAttempt =
+    totalAttemptsCount > 0
+      ? attemptHistory.reduce(
+          (best, cur) => (cur.airRank < best.airRank ? cur : best),
+          attemptHistory[0]
+        )
+      : null;
+  const avgScoreNumeric =
+    totalAttemptsCount > 0
+      ? Number(
+          (attemptHistory.reduce((sum, a) => sum + a.score, 0) / totalAttemptsCount).toFixed(1)
+        )
+      : 0;
+  const avgTotalMarks =
+    totalAttemptsCount > 0
+      ? Math.round(attemptHistory.reduce((sum, a) => sum + a.totalMarks, 0) / totalAttemptsCount)
+      : 0;
+  const totalCorrectAll = attemptHistory.reduce((sum, a) => sum + a.correctCount, 0);
+  const totalIncorrectAll = attemptHistory.reduce((sum, a) => sum + a.incorrectCount, 0);
+  const totalAnsweredAll = totalCorrectAll + totalIncorrectAll;
+
+  const sectionAccAccumulator = new Map<
+    string,
+    { earned: number; total: number; accuracySum: number; count: number }
+  >();
+  attemptHistory.forEach((att) => {
+    att.subjectBreakdown.forEach((sub) => {
+      const [earnedStr, totalStr] = String(sub.score || "0/0").split("/");
+      const earned = parseFloat(earnedStr) || 0;
+      const total = parseFloat(totalStr) || 0;
+      const accNum = parseFloat(String(sub.accuracy || "0").replace("%", "")) || 0;
+      const prev = sectionAccAccumulator.get(sub.subject) || {
+        earned: 0,
+        total: 0,
+        accuracySum: 0,
+        count: 0,
+      };
+      sectionAccAccumulator.set(sub.subject, {
+        earned: prev.earned + earned,
+        total: prev.total + total,
+        accuracySum: prev.accuracySum + accNum,
+        count: prev.count + 1,
+      });
+    });
+  });
+
+  const sectionAnalytics = Array.from(sectionAccAccumulator.entries()).map(([subject, stat]) => ({
+    subject,
+    avgAccuracy: Math.round(stat.accuracySum / Math.max(1, stat.count)),
+    avgScoreLabel: `${(stat.earned / Math.max(1, stat.count)).toFixed(1)}/${Math.round(
+      stat.total / Math.max(1, stat.count)
+    )}`,
+    attemptsCount: stat.count,
+  }));
+  const strongSections = sectionAnalytics.filter((s) => s.avgAccuracy >= 75);
+  const weakSections = sectionAnalytics.filter((s) => s.avgAccuracy < 75);
+  const solutionSubjectsList = Array.from(
+    new Set(solutionReviewQuestions.map((q) => q.sectionName).filter(Boolean))
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-gray-900 selection:bg-red-100 selection:text-red-700">
@@ -1211,12 +1200,12 @@ export default function StudentDashboardPage() {
                       activeSection === "bookmarks" ? "bg-white/20 text-white" : "bg-red-50 text-red-600"
                     }`}
                   >
-                    {bookmarkedIds.length}
+                    {bookmarkedQuestionIds.length}
                   </span>
                 )}
                 {isCollapsed && (
                   <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
-                    Tricky Bookmarks ({bookmarkedIds.length})
+                    Tricky Bookmarks ({bookmarkedQuestionIds.length})
                   </div>
                 )}
               </button>
@@ -1443,11 +1432,15 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                   <div className="mt-2 sm:mt-3">
-                    <div className="text-xl sm:text-2xl font-black text-slate-900">28 Tests</div>
+                    <div className="text-xl sm:text-2xl font-black text-slate-900">
+                      {totalAttemptsCount} {totalAttemptsCount === 1 ? "Test" : "Tests"}
+                    </div>
                     <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex flex-wrap items-center gap-1">
-                      <span>↑ +4 this week</span>
+                      <span>{enrolledTestKeys.length} Enrolled</span>
                       <span className="text-slate-300 hidden sm:inline">|</span>
-                      <span className="text-slate-500 hidden sm:inline">Avg 55m</span>
+                      <span className="text-slate-500 hidden sm:inline">
+                        {totalAttemptsCount > 0 ? `Avg ${avgTimeMinutes}m` : "No attempts yet"}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -1463,16 +1456,18 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                   <div className="mt-2 sm:mt-3">
-                    <div className="text-xl sm:text-2xl font-black text-slate-900">86.4%</div>
+                    <div className="text-xl sm:text-2xl font-black text-slate-900">
+                      {totalAttemptsCount > 0 ? `${avgAccuracy}%` : "--"}
+                    </div>
                     <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex flex-wrap items-center gap-1">
-                      <span>↑ 3.2% vs last</span>
+                      <span>{totalCorrectAll} Correct</span>
                       <span className="text-slate-300 hidden sm:inline">|</span>
-                      <span className="text-slate-500 hidden sm:inline">Top 5% speed</span>
+                      <span className="text-slate-500 hidden sm:inline">{totalIncorrectAll} Wrong</span>
                     </div>
                   </div>
                 </div>
 
-                {/* 3. Latest All India Rank */}
+                {/* 3. Best / Latest All India Rank */}
                 <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] sm:text-xs font-bold text-slate-500">National Rank</span>
@@ -1483,11 +1478,21 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                   <div className="mt-2 sm:mt-3">
-                    <div className="text-xl sm:text-2xl font-black text-slate-900">AIR #142</div>
+                    <div className="text-xl sm:text-2xl font-black text-slate-900">
+                      {bestRankAttempt ? `AIR #${bestRankAttempt.airRank}` : "No Rank Yet"}
+                    </div>
                     <div className="text-[10px] sm:text-[11px] font-semibold text-red-600 mt-0.5 flex flex-wrap items-center gap-1">
-                      <span>98.65%ile</span>
-                      <span className="text-slate-300 hidden sm:inline">|</span>
-                      <span className="text-slate-500 hidden sm:inline">14.8k Aspirants</span>
+                      <span>
+                        {bestRankAttempt ? `${bestRankAttempt.percentile}%ile` : "Attempt a test"}
+                      </span>
+                      {bestRankAttempt && (
+                        <>
+                          <span className="text-slate-300 hidden sm:inline">|</span>
+                          <span className="text-slate-500 hidden sm:inline">
+                            {bestRankAttempt.totalCandidates} Aspirants
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1503,10 +1508,12 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                   <div className="mt-2 sm:mt-3">
-                    <div className="text-base sm:text-lg font-black text-slate-900 truncate">1-Year Pass</div>
+                    <div className="text-base sm:text-lg font-black text-slate-900 truncate">
+                      {studentProfile.passTier || "Free Starter"}
+                    </div>
                     <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex items-center gap-1 truncate">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                      <span className="truncate">Active (Dec &apos;26)</span>
+                      <span className="truncate">Active • {studentProfile.targetExam}</span>
                     </div>
                   </div>
                 </div>
@@ -1533,67 +1540,47 @@ export default function StudentDashboardPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
-                  {/* Subject 1: Quantitative Aptitude */}
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-800">Quantitative Aptitude</span>
-                      <span className="font-black text-red-600">88%</span>
-                    </div>
-                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
-                      <div className="bg-red-600 h-2 rounded-full" style={{ width: "88%" }}></div>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
-                      <span>Avg Score: 44.0/50</span>
-                      <span className="text-emerald-700 font-semibold">Speed: 48s/Q</span>
-                    </div>
+                {sectionAnalytics.length === 0 ? (
+                  <div className="mt-4 p-5 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-center">
+                    <p className="text-xs font-semibold text-slate-600">
+                      Attempt any Mock Test to unlock live section-wise accuracy &amp; speed diagnostics.
+                    </p>
                   </div>
-
-                  {/* Subject 2: Reasoning Ability */}
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-800">Reasoning Ability</span>
-                      <span className="font-black text-emerald-600">96%</span>
-                    </div>
-                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
-                      <div className="bg-emerald-600 h-2 rounded-full" style={{ width: "96%" }}></div>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
-                      <span>Avg Score: 47.5/50</span>
-                      <span className="text-emerald-700 font-semibold">Speed: 38s/Q</span>
-                    </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+                    {sectionAnalytics.slice(0, 4).map((sec, idx) => {
+                      const barColors = ["bg-red-600", "bg-emerald-600", "bg-blue-600", "bg-amber-600"];
+                      const textColors = ["text-red-600", "text-emerald-600", "text-blue-600", "text-amber-600"];
+                      const colorIdx = idx % 4;
+                      return (
+                        <div key={sec.subject} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-bold text-slate-800 truncate">{sec.subject}</span>
+                            <span className={`font-black shrink-0 ${textColors[colorIdx]}`}>
+                              {sec.avgAccuracy}%
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
+                            <div
+                              className={`${barColors[colorIdx]} h-2 rounded-full transition-all`}
+                              style={{ width: `${Math.min(100, Math.max(0, sec.avgAccuracy))}%` }}
+                            ></div>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
+                            <span>Avg: {sec.avgScoreLabel}</span>
+                            <span
+                              className={`font-semibold ${
+                                sec.avgAccuracy >= 75 ? "text-emerald-700" : "text-amber-700"
+                              }`}
+                            >
+                              {sec.avgAccuracy >= 75 ? "Strong" : "Need Revision"}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  {/* Subject 3: English Comprehension */}
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-800">English Language</span>
-                      <span className="font-black text-blue-600">86%</span>
-                    </div>
-                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
-                      <div className="bg-blue-600 h-2 rounded-full" style={{ width: "86%" }}></div>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
-                      <span>Avg Score: 42.0/50</span>
-                      <span className="text-blue-700 font-semibold">Speed: 32s/Q</span>
-                    </div>
-                  </div>
-
-                  {/* Subject 4: General Awareness */}
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-800">General Awareness</span>
-                      <span className="font-black text-amber-600">72%</span>
-                    </div>
-                    <div className="w-full bg-slate-200 rounded-full h-2 mt-2 overflow-hidden">
-                      <div className="bg-amber-600 h-2 rounded-full" style={{ width: "72%" }}></div>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
-                      <span>Avg Score: 31.0/50</span>
-                      <span className="text-amber-700 font-semibold">Need Revision</span>
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Recent Attempt History Table */}
@@ -1617,6 +1604,15 @@ export default function StudentDashboardPage() {
                   </button>
                 </div>
 
+                {attemptHistory.length === 0 ? (
+                  <div className="p-8 text-center space-y-2">
+                    <div className="font-bold text-slate-700 text-sm">No Exam Attempts Recorded Yet</div>
+                    <p className="text-xs text-slate-400">
+                      Enroll and start any mock test to see your live Scorecard, Accuracy, and AIR here.
+                    </p>
+                  </div>
+                ) : (
+                <>
                 {/* Mobile Touch Cards View (sm:hidden) */}
                 <div className="sm:hidden divide-y divide-slate-100">
                   {attemptHistory.map((att) => (
@@ -1664,7 +1660,7 @@ export default function StudentDashboardPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setActiveSection("solutions")}
+                          onClick={() => handleOpenSolutions(att.id)}
                           className="flex-1 py-1.5 rounded-md border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs text-center transition cursor-pointer bg-white"
                         >
                           Solutions
@@ -1722,7 +1718,7 @@ export default function StudentDashboardPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setActiveSection("solutions")}
+                              onClick={() => handleOpenSolutions(att.id)}
                               className="px-2 py-1 rounded border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-600 font-bold text-xs transition cursor-pointer"
                             >
                               Solution
@@ -1733,6 +1729,8 @@ export default function StudentDashboardPage() {
                     </tbody>
                   </table>
                 </div>
+                </>
+                )}
               </div>
 
               {/* Upcoming National Live CBT Event Callout */}
@@ -2271,7 +2269,7 @@ export default function StudentDashboardPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const firstTest = liveMockTests[0];
+                        const firstTest = readyMockTests[0] || liveMockTests[0];
                         if (firstTest) {
                           setTestToStart(firstTest);
                         } else {
@@ -2426,92 +2424,121 @@ export default function StudentDashboardPage() {
               <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
                 <h1 className="text-xl font-black text-slate-900">Comprehensive Performance Diagnostics</h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Scientific accuracy, time management, and percentile progression across test series
+                  Live accuracy, time management, and section mastery computed from your submitted MySQL test attempts
                 </p>
 
-                {/* Score Progression Comparison */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
-                  <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                    <span className="text-xs font-bold text-slate-500">Average Score</span>
-                    <div className="text-2xl font-black text-slate-900 mt-1">162.8 / 200</div>
-                    <div className="text-xs font-semibold text-emerald-600 mt-1">
-                      +18.4 marks higher than portal cutoff
-                    </div>
+                {totalAttemptsCount === 0 ? (
+                  <div className="mt-5 p-8 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-center space-y-3">
+                    <h3 className="text-sm font-bold text-slate-800">No Test Analytics Available Yet</h3>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                      Submit at least one Mock Test in the Live CBT interface to view your real accuracy, time-per-question, and section-wise strength diagnostics.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("all-tests")}
+                      className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer"
+                    >
+                      Explore Mock Tests
+                    </button>
                   </div>
-                  <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                    <span className="text-xs font-bold text-slate-500">Average Speed</span>
-                    <div className="text-2xl font-black text-slate-900 mt-1">42 sec / question</div>
-                    <div className="text-xs font-semibold text-emerald-600 mt-1">
-                      14 sec faster than national average
+                ) : (
+                  <>
+                    {/* Score Progression Comparison */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
+                      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                        <span className="text-xs font-bold text-slate-500">Average Score</span>
+                        <div className="text-2xl font-black text-slate-900 mt-1">
+                          {avgScoreNumeric} / {avgTotalMarks}
+                        </div>
+                        <div className="text-xs font-semibold text-emerald-600 mt-1">
+                          Across {totalAttemptsCount} submitted {totalAttemptsCount === 1 ? "attempt" : "attempts"}
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                        <span className="text-xs font-bold text-slate-500">Average Speed</span>
+                        <div className="text-2xl font-black text-slate-900 mt-1">
+                          {totalAnsweredAll > 0
+                            ? `${Math.round(
+                                attemptHistory.reduce((sum, a) => sum + a.timeSpentMinutes * 60, 0) /
+                                  totalAnsweredAll
+                              )} sec / question`
+                            : `${avgTimeMinutes} min / test`}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-600 mt-1">
+                          Avg Time Spent: {avgTimeMinutes} mins per mock
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                        <span className="text-xs font-bold text-slate-500">Overall Accuracy</span>
+                        <div className="text-2xl font-black text-slate-900 mt-1">{avgAccuracy}%</div>
+                        <div className="text-xs font-semibold text-slate-600 mt-1">
+                          {totalCorrectAll} Correct &bull; {totalIncorrectAll} Incorrect
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                    <span className="text-xs font-bold text-slate-500">Negative Marks Incurred</span>
-                    <div className="text-2xl font-black text-slate-900 mt-1">5.5 Marks</div>
-                    <div className="text-xs font-semibold text-slate-500 mt-1">
-                      Down from 12.0 marks (Great control!)
-                    </div>
-                  </div>
-                </div>
 
-                {/* Strength & Weakness Matrix */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6 pt-5 border-t border-slate-100">
-                  {/* Strong Topics */}
-                  <div className="p-4 rounded-lg bg-emerald-50/50 border border-emerald-200">
-                    <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm mb-3">
-                      <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                      </svg>
-                      <span>Your Super Strong Topics (&gt; 90% Accuracy)</span>
-                    </div>
-                    <div className="space-y-2 text-xs">
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
-                        <span className="font-semibold text-slate-800">Syllogism &amp; Deductive Logic</span>
-                        <span className="font-bold text-emerald-700">98% Accuracy (32 Qs)</span>
+                    {/* Strength & Weakness Matrix */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6 pt-5 border-t border-slate-100">
+                      {/* Strong Sections */}
+                      <div className="p-4 rounded-lg bg-emerald-50/50 border border-emerald-200">
+                        <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm mb-3">
+                          <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                          </svg>
+                          <span>Strong Sections (&ge; 75% Accuracy)</span>
+                        </div>
+                        {strongSections.length === 0 ? (
+                          <p className="text-xs text-slate-500">
+                            No section has crossed 75% accuracy yet. Keep practicing!
+                          </p>
+                        ) : (
+                          <div className="space-y-2 text-xs">
+                            {strongSections.map((sec) => (
+                              <div
+                                key={sec.subject}
+                                className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100"
+                              >
+                                <span className="font-semibold text-slate-800">{sec.subject}</span>
+                                <span className="font-bold text-emerald-700">
+                                  {sec.avgAccuracy}% Accuracy ({sec.avgScoreLabel})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
-                        <span className="font-semibold text-slate-800">English Reading Comprehension</span>
-                        <span className="font-bold text-emerald-700">94% Accuracy (45 Qs)</span>
-                      </div>
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
-                        <span className="font-semibold text-slate-800">Algebra &amp; Linear Equations</span>
-                        <span className="font-bold text-emerald-700">92% Accuracy (28 Qs)</span>
-                      </div>
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100">
-                        <span className="font-semibold text-slate-800">Modern Indian History</span>
-                        <span className="font-bold text-emerald-700">90% Accuracy (22 Qs)</span>
-                      </div>
-                    </div>
-                  </div>
 
-                  {/* Focus Areas */}
-                  <div className="p-4 rounded-lg bg-amber-50/50 border border-amber-200">
-                    <div className="flex items-center gap-2 text-amber-800 font-bold text-sm mb-3">
-                      <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                      </svg>
-                      <span>Focus Improvement Areas (&lt; 75% Accuracy)</span>
+                      {/* Focus Areas */}
+                      <div className="p-4 rounded-lg bg-amber-50/50 border border-amber-200">
+                        <div className="flex items-center gap-2 text-amber-800 font-bold text-sm mb-3">
+                          <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                          </svg>
+                          <span>Focus Improvement Areas (&lt; 75% Accuracy)</span>
+                        </div>
+                        {weakSections.length === 0 ? (
+                          <p className="text-xs text-emerald-700 font-semibold">
+                            Great control! All attempted sections are above 75% accuracy.
+                          </p>
+                        ) : (
+                          <div className="space-y-2 text-xs">
+                            {weakSections.map((sec) => (
+                              <div
+                                key={sec.subject}
+                                className="flex items-center justify-between p-2 rounded bg-white border border-amber-100"
+                              >
+                                <span className="font-semibold text-slate-800">{sec.subject}</span>
+                                <span className="font-bold text-amber-700">
+                                  {sec.avgAccuracy}% Accuracy ({sec.avgScoreLabel})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div className="space-y-2 text-xs">
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
-                        <span className="font-semibold text-slate-800">Compound &amp; Simple Interest</span>
-                        <span className="font-bold text-amber-700">68% Accuracy (Focus)</span>
-                      </div>
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
-                        <span className="font-semibold text-slate-800">Indian Economy &amp; National Budget</span>
-                        <span className="font-bold text-amber-700">70% Accuracy (Revise)</span>
-                      </div>
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
-                        <span className="font-semibold text-slate-800">Para Jumbles &amp; Sentence Rearrangement</span>
-                        <span className="font-bold text-amber-700">74% Accuracy (Speed drill)</span>
-                      </div>
-                      <div className="flex items-center justify-between p-2 rounded bg-white border border-amber-100">
-                        <span className="font-semibold text-slate-800">Trigonometric Identities</span>
-                        <span className="font-bold text-amber-700">72% Accuracy (Formulas)</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -2524,14 +2551,42 @@ export default function StudentDashboardPage() {
               <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h1 className="text-xl font-black text-slate-900">Bilingual Question Solutions &amp; Explanations</h1>
+                    <h1 className="text-xl font-black text-slate-900">Test Attempt Solutions &amp; Answer Key</h1>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Review question step-by-step methods in English &amp; Hindi with short-tricks
+                      Inspect every question from your submitted tests, compare your marked choice vs correct answer, and bookmark tricky questions
                     </p>
                   </div>
-                  {/* Filter by Subject */}
-                  <div className="flex items-center gap-1 text-xs font-bold overflow-x-auto">
-                    {["ALL", "Quantitative Aptitude", "Reasoning Ability", "English Language", "General Awareness"].map((sub) => (
+                  {attemptHistory.length > 0 && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={selectedSolutionAttemptId}
+                        onChange={(e) => void loadAttemptSolutions(e.target.value)}
+                        className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-bold text-slate-800 outline-none focus:border-red-600 cursor-pointer max-w-[260px]"
+                      >
+                        {attemptHistory.map((att) => (
+                          <option key={att.id} value={att.id}>
+                            {att.testTitle} ({att.score}/{att.totalMarks} &bull; {att.date})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {solutionSubjectsList.length > 0 && (
+                  <div className="flex items-center gap-1.5 text-xs font-bold overflow-x-auto pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSolutionSubject("ALL")}
+                      className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+                        selectedSolutionSubject === "ALL"
+                          ? "bg-red-600 text-white"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      }`}
+                    >
+                      All Sections ({solutionReviewQuestions.length})
+                    </button>
+                    {solutionSubjectsList.map((sub) => (
                       <button
                         key={sub}
                         type="button"
@@ -2542,128 +2597,165 @@ export default function StudentDashboardPage() {
                             : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                         }`}
                       >
-                        {sub === "ALL" ? "All Subjects" : sub.split(" ")[0]}
+                        {sub}
                       </button>
                     ))}
                   </div>
-                </div>
+                )}
               </div>
 
-              {/* Questions List */}
-              <div className="space-y-4">
-                {bilingualQuestions
-                  .filter((q) => selectedSolutionSubject === "ALL" || q.subject === selectedSolutionSubject)
-                  .map((q, idx) => {
-                    const isBookmarked = bookmarkedIds.includes(q.id);
+              {attemptHistory.length === 0 ? (
+                <div className="bg-white rounded-lg p-10 text-center border border-slate-200 space-y-3">
+                  <h3 className="text-base font-bold text-slate-800">No Attempted Tests Yet</h3>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    Attempt and submit any Mock Test first — its full question-by-question solutions and answer key will appear automatically right here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("all-tests")}
+                    className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Start a Mock Test
+                  </button>
+                </div>
+              ) : solutionLoading ? (
+                <div className="bg-white rounded-lg p-10 text-center border border-slate-200 text-xs font-semibold text-slate-500">
+                  Loading test solutions from database...
+                </div>
+              ) : solutionReviewQuestions.length === 0 ? (
+                <div className="bg-white rounded-lg p-10 text-center border border-slate-200 space-y-2">
+                  <h3 className="text-sm font-bold text-slate-800">
+                    Question breakdown not available for this attempt
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Select another submitted attempt from the dropdown above or attempt a test with question bank questions.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {solutionAttemptMeta && (
+                    <div className="px-4 py-3 rounded-lg bg-slate-900 text-white text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold">{solutionAttemptMeta.testTitle}</span>
+                      <span className="text-slate-300 font-semibold">
+                        Score: <strong className="text-white">{solutionAttemptMeta.score}/{solutionAttemptMeta.totalMarks}</strong> &bull; Accuracy: <strong className="text-emerald-400">{solutionAttemptMeta.accuracy}%</strong>
+                      </span>
+                    </div>
+                  )}
 
-                    return (
-                      <div
-                        key={q.id}
-                        className="bg-white rounded-lg border border-slate-200 p-5 shadow-2xs space-y-4"
-                      >
-                        {/* Question Header */}
-                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
-                          <div className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded bg-slate-900 text-white font-black text-xs flex items-center justify-center">
-                              {idx + 1}
-                            </span>
-                            <span className="font-bold text-slate-800">{q.subject}</span>
-                            <span className="text-slate-400">•</span>
-                            <span className="text-slate-500">{q.topic}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                                q.difficulty === "Easy"
-                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                  : q.difficulty === "Moderate"
-                                  ? "bg-amber-50 text-amber-700 border border-amber-200"
-                                  : "bg-red-50 text-red-700 border border-red-200"
-                              }`}
-                            >
-                              {q.difficulty}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => toggleBookmark(q.id)}
-                              className={`p-1.5 rounded-md transition cursor-pointer ${
-                                isBookmarked
-                                  ? "bg-red-600 text-white shadow-xs"
-                                  : "bg-slate-100 hover:bg-slate-200 text-slate-600"
-                              }`}
-                              title={isBookmarked ? "Remove Bookmark" : "Save Question"}
-                            >
-                              <svg className="w-4 h-4" fill={isBookmarked ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
+                  {solutionReviewQuestions
+                    .filter(
+                      (q) =>
+                        selectedSolutionSubject === "ALL" ||
+                        q.sectionName === selectedSolutionSubject
+                    )
+                    .map((q, idx) => {
+                      const isBookmarked = bookmarkedQuestionIds.includes(q.id);
+                      const isSkipped = q.selectedOption === null || q.selectedOption === undefined;
+                      const isCorrect = !isSkipped && q.selectedOption === q.correctOption;
 
-                        {/* Question Text (Bilingual) */}
-                        <div className="space-y-2">
-                          <div className="text-sm font-semibold text-slate-900 leading-relaxed">
-                            <span className="font-bold text-red-600 mr-1.5">[EN]</span>
-                            {q.questionEn}
-                          </div>
-                          <div className="text-sm font-medium text-slate-700 leading-relaxed">
-                            <span className="font-bold text-red-600 mr-1.5">[HI]</span>
-                            {q.questionHi}
-                          </div>
-                        </div>
-
-                        {/* Options */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                          {q.optionsEn.map((opt, optIdx) => {
-                            const isCorrect = optIdx === q.correctOption;
-                            const isUserPick = optIdx === q.userSelectedOption;
-
-                            return (
-                              <div
-                                key={optIdx}
-                                className={`p-3 rounded-md border flex items-center justify-between ${
-                                  isCorrect
-                                    ? "bg-emerald-50/80 border-emerald-300 text-emerald-900 font-bold"
-                                    : isUserPick && !isCorrect
-                                    ? "bg-red-50/80 border-red-300 text-red-900 font-bold"
-                                    : "bg-slate-50 border-slate-200 text-slate-700"
+                      return (
+                        <div
+                          key={q.id}
+                          className="bg-white rounded-lg border border-slate-200 p-5 shadow-2xs space-y-4"
+                        >
+                          {/* Question Header */}
+                          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-6 h-6 rounded bg-slate-900 text-white font-black text-xs flex items-center justify-center shrink-0">
+                                {idx + 1}
+                              </span>
+                              <span className="font-bold text-slate-800 truncate">{q.sectionName}</span>
+                              <span className="text-slate-400">&bull;</span>
+                              <span className="text-slate-500 text-[11px] shrink-0">
+                                +{q.marks} / -{q.negativeMarks}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                  isSkipped
+                                    ? "bg-slate-100 text-slate-600 border-slate-200"
+                                    : isCorrect
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-red-50 text-red-700 border-red-200"
                                 }`}
                               >
-                                <div className="flex items-center gap-2">
-                                  <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center font-bold text-[10px]">
-                                    {String.fromCharCode(65 + optIdx)}
-                                  </span>
-                                  <span>{opt} / {q.optionsHi[optIdx]}</span>
-                                </div>
-                                {isCorrect && (
-                                  <span className="text-[10px] font-black uppercase text-emerald-700 px-1.5 py-0.5 rounded bg-emerald-100">
-                                    Correct Answer
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {/* Step-by-Step Detailed Solution */}
-                        <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2">
-                          <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                            <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            <span>Detailed Bilingual Explanation &amp; Short Trick:</span>
+                                {isSkipped ? "Unattempted" : isCorrect ? "Correct" : "Incorrect"}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void toggleBookmark(q.id)}
+                                className={`p-1.5 rounded-md transition cursor-pointer ${
+                                  isBookmarked
+                                    ? "bg-red-600 text-white shadow-xs"
+                                    : "bg-slate-100 hover:bg-slate-200 text-slate-600"
+                                }`}
+                                title={isBookmarked ? "Remove Bookmark" : "Save Question to Bookmarks"}
+                              >
+                                <svg
+                                  className="w-4 h-4"
+                                  fill={isBookmarked ? "currentColor" : "none"}
+                                  stroke="currentColor"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"
+                                  />
+                                </svg>
+                              </button>
+                            </div>
                           </div>
-                          <p className="text-slate-700 leading-relaxed">
-                            <strong>[English]:</strong> {q.explanationEn}
-                          </p>
-                          <p className="text-slate-700 leading-relaxed">
-                            <strong>[हिन्दी]:</strong> {q.explanationHi}
-                          </p>
+
+                          {/* Question Text */}
+                          <div className="text-sm font-semibold text-slate-900 leading-relaxed whitespace-pre-line">
+                            {q.questionText}
+                          </div>
+
+                          {/* Options */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                            {q.options.map((opt, optIdx) => {
+                              const optCorrect = optIdx === q.correctOption;
+                              const optUserPick = q.selectedOption !== null && optIdx === q.selectedOption;
+
+                              return (
+                                <div
+                                  key={optIdx}
+                                  className={`p-3 rounded-md border flex items-center justify-between gap-2 ${
+                                    optCorrect
+                                      ? "bg-emerald-50/80 border-emerald-300 text-emerald-900 font-bold"
+                                      : optUserPick && !optCorrect
+                                      ? "bg-red-50/80 border-red-300 text-red-900 font-bold"
+                                      : "bg-slate-50 border-slate-200 text-slate-700"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center font-bold text-[10px] shrink-0">
+                                      {String.fromCharCode(65 + optIdx)}
+                                    </span>
+                                    <span className="break-words">{opt}</span>
+                                  </div>
+                                  {optCorrect && (
+                                    <span className="text-[10px] font-black uppercase text-emerald-700 px-1.5 py-0.5 rounded bg-emerald-100 shrink-0">
+                                      Correct
+                                    </span>
+                                  )}
+                                  {optUserPick && !optCorrect && (
+                                    <span className="text-[10px] font-black uppercase text-red-700 px-1.5 py-0.5 rounded bg-red-100 shrink-0">
+                                      Your Choice
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-              </div>
+                      );
+                    })}
+                </div>
+              )}
             </div>
           )}
 
@@ -2677,61 +2769,65 @@ export default function StudentDashboardPage() {
                   <div>
                     <h1 className="text-xl font-black text-slate-900">Bookmarked Tricky Questions</h1>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Your hand-picked collection of questions for quick 1-hour pre-exam revision
+                      Your saved questions synced across Live Exam Review &amp; Solutions for quick pre-exam revision
                     </p>
                   </div>
                   <span className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1.5 rounded-md self-start sm:self-auto">
-                    {bookmarkedIds.length} Saved Questions
+                    {savedBookmarks.length} Saved {savedBookmarks.length === 1 ? "Question" : "Questions"}
                   </span>
                 </div>
               </div>
 
-              {bookmarkedIds.length === 0 ? (
+              {savedBookmarks.length === 0 ? (
                 <div className="bg-white rounded-lg p-10 text-center border border-slate-200">
                   <svg className="w-12 h-12 text-slate-300 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                   </svg>
                   <h3 className="text-base font-bold text-slate-800 mt-3">No Saved Questions Yet</h3>
                   <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                    While reviewing solutions, click the bookmark icon on any tricky or high-yield question to review it here.
+                    While reviewing solutions or after submitting a Live Mock Test, click the bookmark icon on any question to save it here.
                   </p>
                   <button
                     type="button"
-                    onClick={() => setActiveSection("solutions")}
-                    className="mt-4 px-4 py-2 rounded-md bg-red-600 text-white font-bold text-xs"
+                    onClick={() => handleOpenSolutions()}
+                    className="mt-4 px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer"
                   >
                     Browse Solutions
                   </button>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {bilingualQuestions
-                    .filter((q) => bookmarkedIds.includes(q.id))
-                    .map((q, idx) => (
-                      <div key={q.id} className="bg-white rounded-lg border border-slate-200 p-5 shadow-2xs space-y-3">
-                        <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
+                  {savedBookmarks.map((bm, idx) => (
+                    <div key={bm.bookmarkId} className="bg-white rounded-lg border border-slate-200 p-5 shadow-2xs space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-slate-100">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-slate-900">
-                            #{idx + 1} - {q.subject} ({q.topic})
+                            #{idx + 1} &bull; {bm.sectionName}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleBookmark(q.id)}
-                            className="text-red-600 hover:text-red-700 text-xs font-bold cursor-pointer"
-                          >
-                            Remove
-                          </button>
+                          <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">
+                            {bm.categoryCode}
+                          </span>
+                          <span className="text-[11px] text-slate-500 truncate max-w-[220px]">
+                            {bm.mockTestTitle}
+                          </span>
                         </div>
-                        <div className="text-xs font-medium text-slate-800">
-                          {q.questionEn}
-                        </div>
-                        <div className="text-xs text-slate-600">
-                          {q.questionHi}
-                        </div>
-                        <div className="p-3 rounded bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 font-semibold">
-                          Correct Option: {String.fromCharCode(65 + q.correctOption)} ({q.optionsEn[q.correctOption]})
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void toggleBookmark(bm.questionId)}
+                          className="text-red-600 hover:text-red-700 text-xs font-bold cursor-pointer"
+                        >
+                          Remove
+                        </button>
                       </div>
-                    ))}
+                      <div className="text-sm font-medium text-slate-800 whitespace-pre-line">
+                        {bm.questionText}
+                      </div>
+                      <div className="p-3 rounded bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 font-semibold">
+                        Correct Option: {String.fromCharCode(65 + bm.correctOption)} (
+                        {bm.options[bm.correctOption] || ""})
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -3122,8 +3218,9 @@ export default function StudentDashboardPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    const attId = selectedScorecard.id;
                     setSelectedScorecard(null);
-                    setActiveSection("solutions");
+                    handleOpenSolutions(attId);
                   }}
                   className="px-4 py-2 rounded-md bg-red-600 text-white font-bold text-xs hover:bg-red-700 cursor-pointer shadow-xs"
                 >
@@ -3174,7 +3271,9 @@ export default function StudentDashboardPage() {
               <div className="grid grid-cols-3 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-center">
                 <div>
                   <div className="text-[10px] text-slate-400 uppercase font-semibold">Questions</div>
-                  <div className="font-black text-slate-900">{testToStart.questions} Qs</div>
+                  <div className="font-black text-slate-900">
+                    {testToStart.savedQuestionsCount ?? testToStart.questions} Qs
+                  </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-slate-400 uppercase font-semibold">Duration</div>
@@ -3192,9 +3291,12 @@ export default function StudentDashboardPage() {
                 </div>
                 <ul className="list-disc list-inside space-y-1 text-[11px] text-amber-800">
                   <li>Each correct question awards marks according to {testToStart.category} guidelines.</li>
-                  <li>Negative marking of 0.50 marks applies for every incorrect response.</li>
+                  <li>
+                    Negative marking:{" "}
+                    <strong>{testToStart.negativeMarking || "No negative marking"}</strong> applies as configured.
+                  </li>
                   <li>Do not switch tabs or minimize the browser window during the live mock session.</li>
-                  <li>Ensure stable internet connectivity for real-time All India Rank calculation.</li>
+                  <li>Your responses are automatically evaluated and saved to database on submit.</li>
                 </ul>
               </div>
 
@@ -3208,41 +3310,12 @@ export default function StudentDashboardPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={async () => {
+                  onClick={() => {
                     const starting = testToStart;
                     setTestToStart(null);
                     if (!starting) return;
-                    const numericId = Number(starting.dbId ?? starting.id);
-                    if (Number.isInteger(numericId) && numericId > 0) {
-                      try {
-                        const res = await fetch("/api/student/attempts", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ mockTestId: numericId }),
-                        });
-                        const data = await res.json();
-                        if (res.ok && data.success) {
-                          setLiveMockTests((prev) =>
-                            prev.map((t) =>
-                              String(t.dbId ?? t.id) === String(starting.dbId ?? starting.id)
-                                ? {
-                                    ...t,
-                                    participants:
-                                      typeof data.attemptsCount === "number"
-                                        ? data.attemptsCount
-                                        : (t.participants || 0) + 1,
-                                    rating:
-                                      typeof data.rating === "number" ? data.rating : t.rating,
-                                  }
-                                : t
-                            )
-                          );
-                        }
-                      } catch {
-                        // non-blocking attempt tracking
-                      }
-                    }
-                    showToast(`Starting "${starting.title}" in real CBT simulation interface!`);
+                    const targetId = String(starting.dbId ?? starting.id);
+                    router.push(`/login/dashboard/exam/${targetId}`);
                   }}
                   className="px-5 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                 >
