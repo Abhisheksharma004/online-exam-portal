@@ -129,6 +129,7 @@ export default function StudentDashboardPage() {
   // Tests Search & Filter + Live Categories & Tests from MySQL
   const [dbCategories, setDbCategories] = useState<ExamCategory[]>([]);
   const [liveMockTests, setLiveMockTests] = useState<MockTest[]>([]);
+  const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [testCategory, setTestCategory] = useState("ALL");
   const [testSearch, setTestSearch] = useState("");
   const [testStatusFilter, setTestStatusFilter] = useState<"all" | "free" | "attempted">("all");
@@ -142,6 +143,7 @@ export default function StudentDashboardPage() {
   const [selectedSolutionAttemptId, setSelectedSolutionAttemptId] = useState<string>("");
   const [solutionStatusFilter, setSolutionStatusFilter] = useState<"all" | "correct" | "incorrect" | "unattempted">("all");
   const [solutionSearch, setSolutionSearch] = useState<string>("");
+  const [solutionQuestionSearch, setSolutionQuestionSearch] = useState<string>("");
   const [solutionReviewQuestions, setSolutionReviewQuestions] = useState<AttemptReviewQuestion[]>([]);
   const [solutionAttemptMeta, setSolutionAttemptMeta] = useState<AttemptRecord | null>(null);
   const [solutionLoading, setSolutionLoading] = useState(false);
@@ -177,6 +179,11 @@ export default function StudentDashboardPage() {
         })
         .catch(() => {
           // safe fallback
+        })
+        .finally(() => {
+          if (isMounted) {
+            setIsCatalogLoading(false);
+          }
         });
     };
 
@@ -238,6 +245,21 @@ export default function StudentDashboardPage() {
   const [selectedScorecard, setSelectedScorecard] = useState<AttemptRecord | null>(null);
   const [testToStart, setTestToStart] = useState<MockTest | null>(null);
   const [selectedSolutionSubject, setSelectedSolutionSubject] = useState("ALL");
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setNotificationsOpen(false);
+        setProfileMenuOpen(false);
+        setIsSidebarOpen(false);
+        setSelectedScorecard(null);
+        setTestToStart(null);
+        setIsProfileModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const showToast = (msg: string) => {
     toast.success(msg);
@@ -886,7 +908,9 @@ export default function StudentDashboardPage() {
       : 0;
   const totalCorrectAll = attemptHistory.reduce((sum, a) => sum + a.correctCount, 0);
   const totalIncorrectAll = attemptHistory.reduce((sum, a) => sum + a.incorrectCount, 0);
+  const totalUnattemptedAll = attemptHistory.reduce((sum, a) => sum + a.unattemptedCount, 0);
   const totalAnsweredAll = totalCorrectAll + totalIncorrectAll;
+  const totalQuestionsAll = totalAnsweredAll + totalUnattemptedAll;
 
   const sectionAccAccumulator = new Map<
     string,
@@ -1001,19 +1025,36 @@ export default function StudentDashboardPage() {
       ) || null
     : null;
 
+  const nameParts = studentProfile.name.trim().split(/\s+/).filter(Boolean);
+  const studentInitials =
+    nameParts.length >= 2
+      ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
+      : (studentProfile.name.trim().slice(0, 2) || "ST").toUpperCase();
+  const studentFirstName = nameParts[0] || "Student";
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-gray-900 selection:bg-red-100 selection:text-red-700">
       {/* =========================================================================
           1. TOP STUDENT NAVIGATION HEADER (Clean full-width bar matching portal style)
       ========================================================================== */}
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
-        <div className="w-full px-4 sm:px-6">
-          <div className="flex items-center justify-between h-16">
+        {(notificationsOpen || profileMenuOpen) && (
+          <div
+            onClick={() => {
+              setNotificationsOpen(false);
+              setProfileMenuOpen(false);
+            }}
+            className="fixed inset-0 z-40"
+            aria-hidden="true"
+          />
+        )}
+        <div className="w-full px-3 sm:px-6">
+          <div className="flex items-center justify-between gap-2 h-16">
             {/* Left: Brand & Desktop Collapse */}
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               {/* Brand Logo Link */}
-              <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group">
-                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-red-600 p-1 sm:p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
+              <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-red-600 to-red-800 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
                   <Image
                     src="/logo.png"
                     alt="Your Exams Test Logo"
@@ -1041,7 +1082,7 @@ export default function StudentDashboardPage() {
               <button
                 type="button"
                 onClick={() => setIsCollapsed(!isCollapsed)}
-                className="hidden lg:flex w-8 h-8 items-center justify-center rounded-md text-slate-600 hover:text-red-600 hover:bg-red-50 border border-slate-200 transition cursor-pointer"
+                className="hidden lg:flex w-9 h-9 items-center justify-center rounded-full bg-white text-slate-600 hover:text-red-600 hover:border-red-200 hover:bg-red-50/50 border border-slate-200 transition cursor-pointer"
                 title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
                 aria-label="Toggle Sidebar Collapse"
               >
@@ -1057,7 +1098,7 @@ export default function StudentDashboardPage() {
             </div>
 
             {/* Center: Aspirant Study Status Pill */}
-            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-md bg-red-50/70 border border-red-200 text-xs font-semibold text-red-800">
+            <div className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-50/70 border border-red-200 text-xs font-semibold text-red-800">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
@@ -1073,13 +1114,13 @@ export default function StudentDashboardPage() {
             </div>
 
             {/* Right: Quick Actions & Profile */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               {/* Profile Completion Warning Pill (visible until profile completed) */}
               {!studentProfile.isProfileCompleted && (
                 <button
                   type="button"
                   onClick={() => setIsProfileModalOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 transition cursor-pointer shrink-0 shadow-2xs"
+                  className="hidden sm:inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 transition cursor-pointer shrink-0 shadow-2xs"
                   title="Complete Educational and Address details"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
@@ -1087,9 +1128,9 @@ export default function StudentDashboardPage() {
                 </button>
               )}
 
-              {/* Mobile Compact Study Streak Badge (md:hidden) */}
+              {/* Mobile Compact Study Streak Pill (md:hidden) */}
               <div
-                className="flex md:hidden items-center gap-1 px-2 py-1 rounded-md bg-red-50 border border-red-200 text-[11px] font-bold text-red-700 shrink-0"
+                className="flex md:hidden items-center gap-1 h-9 px-3 rounded-full bg-red-50/80 border border-red-200 text-xs font-bold text-red-700 shrink-0"
                 title={`${realStudyStreakDays} Days Study Streak`}
               >
                 <span className="text-amber-500">⚡</span>
@@ -1097,23 +1138,31 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* Notifications Dropdown */}
-              <div className="relative">
+              <div className="relative z-50">
                 <button
                   type="button"
-                  onClick={() => setNotificationsOpen(!notificationsOpen)}
-                  className="w-8 h-8 rounded-md border border-gray-200 hover:border-red-200 hover:bg-red-50 flex items-center justify-center text-gray-600 hover:text-red-600 transition cursor-pointer relative"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setNotificationsOpen((prev) => !prev);
+                  }}
+                  aria-expanded={notificationsOpen}
                   aria-label="View Student Notifications"
+                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border flex items-center justify-center transition cursor-pointer relative ${
+                    notificationsOpen
+                      ? "border-red-300 bg-red-50/70 ring-2 ring-red-100 text-red-600"
+                      : "border-slate-200 bg-white hover:border-red-200 hover:bg-red-50/50 text-slate-600 hover:text-red-600"
+                  }`}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                   </svg>
                   {(attemptHistory.length > 0 || readyMockTests.length > 0) && (
-                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-600"></span>
+                    <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 w-2 h-2 rounded-full bg-red-600 ring-2 ring-white"></span>
                   )}
                 </button>
 
                 {notificationsOpen && (
-                  <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 w-auto sm:w-80 bg-white border border-gray-200 rounded-lg shadow-xl py-3 px-4 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 w-auto sm:w-80 bg-white border border-slate-200 rounded-xl shadow-xl py-2.5 px-3.5 z-50 animate-in fade-in zoom-in-95 duration-100">
                     <div className="flex items-center justify-between pb-2 border-b border-gray-100">
                       <span className="text-xs font-bold text-gray-900 uppercase">Portal Updates</span>
                       <button
@@ -1126,31 +1175,63 @@ export default function StudentDashboardPage() {
                     </div>
                     <div className="py-2 space-y-2 text-xs">
                       {inProgressDraftTest && (
-                        <div className="p-2 rounded-md bg-amber-50/70 border border-amber-100">
-                          <div className="font-bold text-amber-800">Unfinished Test Draft Found</div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            router.push(
+                              `/login/dashboard/exam/${inProgressDraftTest.dbId ?? inProgressDraftTest.id}`
+                            );
+                          }}
+                          className="w-full text-left p-2.5 rounded-lg bg-amber-50/70 hover:bg-amber-100/70 border border-amber-200/80 transition cursor-pointer"
+                        >
+                          <div className="font-bold text-amber-800 flex items-center justify-between gap-1">
+                            <span>Unfinished Test Draft Found</span>
+                            <span>&rarr;</span>
+                          </div>
                           <div className="text-[11px] text-gray-600 mt-0.5">
                             {inProgressDraftTest.title} is saved and ready to resume.
                           </div>
-                        </div>
+                        </button>
                       )}
                       {attemptHistory[0] && (
-                        <div className="p-2 rounded-md bg-emerald-50/70 border border-emerald-100">
-                          <div className="font-bold text-emerald-700">Latest Scorecard Ready</div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            void openScorecardWithLeaderboard(attemptHistory[0]);
+                          }}
+                          className="w-full text-left p-2.5 rounded-lg bg-emerald-50/70 hover:bg-emerald-100/70 border border-emerald-200/80 transition cursor-pointer"
+                        >
+                          <div className="font-bold text-emerald-700 flex items-center justify-between gap-1">
+                            <span>Latest Scorecard Ready</span>
+                            <span>&rarr;</span>
+                          </div>
                           <div className="text-[11px] text-gray-600 mt-0.5">
                             {attemptHistory[0].testTitle}: Score {attemptHistory[0].score}/
                             {attemptHistory[0].totalMarks} (AIR #{attemptHistory[0].airRank})
                           </div>
                           <div className="text-[10px] text-gray-400 mt-1">{attemptHistory[0].date}</div>
-                        </div>
+                        </button>
                       )}
                       {readyMockTests[0] ? (
-                        <div className="p-2 rounded-md bg-red-50/70 border border-red-100">
-                          <div className="font-bold text-red-700">Live Mock Available</div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            setActiveSection("all-tests");
+                          }}
+                          className="w-full text-left p-2.5 rounded-lg bg-red-50/70 hover:bg-red-100/70 border border-red-200/80 transition cursor-pointer"
+                        >
+                          <div className="font-bold text-red-700 flex items-center justify-between gap-1">
+                            <span>Live Mock Available</span>
+                            <span>&rarr;</span>
+                          </div>
                           <div className="text-[11px] text-gray-600 mt-0.5">
                             {readyMockTests[0].title} ({readyMockTests[0].questions} Qs &bull;{" "}
                             {readyMockTests[0].totalMarks} Marks)
                           </div>
-                        </div>
+                        </button>
                       ) : (
                         <div className="p-2 text-center text-gray-500">
                           No new updates right now.
@@ -1161,70 +1242,146 @@ export default function StudentDashboardPage() {
                 )}
               </div>
 
-              {/* Student Profile Dropdown */}
-              <div className="relative">
+              {/* Student Profile Popup Menu (No Dropdown Arrow Icon) */}
+              <div className="relative z-50">
                 <button
                   type="button"
-                  onClick={() => setProfileMenuOpen(!profileMenuOpen)}
-                  className="flex items-center gap-2 p-1 rounded-md border border-gray-200 hover:border-red-200 hover:bg-red-50 transition cursor-pointer"
+                  onClick={() => {
+                    setNotificationsOpen(false);
+                    setProfileMenuOpen((prev) => !prev);
+                  }}
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Open student profile menu"
+                  className={`flex items-center gap-1.5 sm:gap-2 p-1 sm:pr-2.5 rounded-full border transition cursor-pointer ${
+                    profileMenuOpen
+                      ? "border-red-300 bg-red-50/70 ring-2 ring-red-100"
+                      : "border-slate-200 bg-white hover:border-red-200 hover:bg-red-50/50"
+                  }`}
                 >
-                  <div className="w-7 h-7 rounded-md bg-gradient-to-br from-red-600 to-red-800 text-white font-black text-xs flex items-center justify-center shadow-xs">
-                    {studentProfile.name.slice(0, 2).toUpperCase()}
+                  <div className="relative w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-red-600 to-red-800 text-white font-black text-[11px] flex items-center justify-center shadow-xs shrink-0">
+                    <span>{studentInitials}</span>
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                        studentProfile.isProfileCompleted
+                          ? "bg-emerald-500"
+                          : "bg-amber-400 animate-pulse"
+                      }`}
+                      title={
+                        studentProfile.isProfileCompleted
+                          ? "Profile Complete"
+                          : "Profile Incomplete"
+                      }
+                    />
                   </div>
-                  <div className="hidden xl:block text-left text-xs pr-1">
-                    <div className="font-bold text-gray-900 leading-tight max-w-[140px] truncate">{studentProfile.name}</div>
-                    <div className="text-[10px] text-gray-500">{studentProfile.passTier}</div>
+                  <div className="hidden sm:block xl:hidden text-left text-xs pr-0.5">
+                    <div className="font-bold text-slate-900 leading-tight max-w-[90px] truncate">
+                      {studentFirstName}
+                    </div>
                   </div>
-                  <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
+                  <div className="hidden xl:block text-left text-xs pr-0.5">
+                    <div className="font-bold text-slate-900 leading-tight max-w-[140px] truncate">
+                      {studentProfile.name}
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-medium">{studentProfile.passTier}</div>
+                  </div>
                 </button>
 
                 {profileMenuOpen && (
-                  <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 w-auto sm:w-64 bg-white border border-gray-200 rounded-lg shadow-xl py-2 px-3 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs">
-                    <div className="pb-2 border-b border-gray-100">
-                      <div className="font-bold text-gray-900 truncate">{studentProfile.name}</div>
-                      <div className="text-[11px] text-gray-500 truncate">{studentProfile.email}</div>
-                      <div className="mt-1 flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
-                          {studentProfile.passTier}
-                        </span>
-                        <span className="text-[10px] text-gray-400">
-                          {totalAttemptsCount} Tests Done
-                        </span>
+                  <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 w-auto sm:w-68 bg-white border border-slate-200 rounded-xl shadow-xl py-2.5 px-3 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs">
+                    <div className="pb-2.5 border-b border-slate-100 flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-red-600 to-red-800 text-white font-black text-xs flex items-center justify-center shadow-xs shrink-0">
+                        {studentInitials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-900 truncate">{studentProfile.name}</div>
+                        <div className="text-[11px] text-slate-500 truncate">{studentProfile.email}</div>
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                            {studentProfile.passTier}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-semibold">
+                            {totalAttemptsCount} {totalAttemptsCount === 1 ? "Test" : "Tests"} Done
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    <div className="py-2 space-y-1">
+
+                    {!studentProfile.isProfileCompleted && (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileMenuOpen(false);
+                            setIsProfileModalOpen(true);
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-bold flex items-center justify-between gap-2 cursor-pointer transition"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+                            <span>Complete Profile Now</span>
+                          </span>
+                          <span>&rarr;</span>
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="py-2 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSection("analytics");
+                          setProfileMenuOpen(false);
+                        }}
+                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-slate-50 font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                      >
+                        <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                        </svg>
+                        <span>My Performance</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSection("solutions");
+                          setProfileMenuOpen(false);
+                        }}
+                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-slate-50 font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                      >
+                        <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span>My Solutions</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
                           setActiveSection("settings");
                           setProfileMenuOpen(false);
                         }}
-                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-gray-50 font-semibold text-gray-700 flex items-center gap-2 cursor-pointer"
+                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-slate-50 font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
                       >
-                        <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                         </svg>
                         <span>Aspirant Profile &amp; Goals</span>
                       </button>
                       <Link
                         href="/"
-                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-gray-50 font-semibold text-gray-700 flex items-center gap-2"
+                        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-slate-50 font-semibold text-slate-700 flex items-center gap-2"
                       >
-                        <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
                         </svg>
                         <span>Public Portal Home</span>
                       </Link>
                     </div>
-                    <div className="pt-2 border-t border-gray-100">
+                    <div className="pt-2 border-t border-slate-100">
                       <button
                         type="button"
                         onClick={handleLogout}
                         className="w-full text-left px-2 py-1.5 rounded-md text-red-600 hover:bg-red-50 font-bold flex items-center gap-2 cursor-pointer"
                       >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                         </svg>
                         <span>Sign Out Aspirant</span>
@@ -1244,7 +1401,7 @@ export default function StudentDashboardPage() {
       <div className="flex-1 flex w-full">
         {/* Left Vertical Sidebar (Desktop & Mobile Collapsible) */}
         <aside
-          className={`fixed lg:sticky top-0 lg:top-16 z-50 lg:z-30 h-screen lg:h-[calc(100vh-4rem)] w-72 sm:w-80 lg:w-60 shrink-0 bg-white border-r border-slate-200 p-3 sm:p-2.5 flex flex-col justify-between transition-transform duration-200 ease-in-out shadow-2xl lg:shadow-none overflow-y-auto ${
+          className={`fixed lg:sticky top-0 lg:top-16 z-50 lg:z-30 h-dvh lg:h-[calc(100vh-4rem)] w-72 sm:w-80 lg:w-60 shrink-0 bg-white border-r border-slate-200 p-3 sm:p-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-2.5 flex flex-col justify-between transition-transform duration-200 ease-in-out shadow-2xl lg:shadow-none overflow-y-auto ${
             isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           } ${isCollapsed ? "lg:w-[68px]" : "lg:w-60"}`}
         >
@@ -1252,8 +1409,8 @@ export default function StudentDashboardPage() {
             {/* Mobile Drawer Header: Candidate Profile & Close Button */}
             <div className="lg:hidden pb-3 mb-2 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-red-600 to-red-800 text-white font-black text-xs flex items-center justify-center shadow-xs shrink-0">
-                  {studentProfile.name.slice(0, 2).toUpperCase()}
+                <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-red-600 to-red-800 text-white font-black text-xs flex items-center justify-center shadow-xs shrink-0">
+                  {studentInitials}
                 </div>
                 <div className="min-w-0">
                   <div className="font-bold text-slate-900 text-xs truncate">{studentProfile.name}</div>
@@ -1464,37 +1621,53 @@ export default function StudentDashboardPage() {
             </nav>
           </div>
 
-          {/* Bottom Readiness Indicator Box */}
-          {!isCollapsed ? (
-            <div className="p-3 rounded-lg bg-red-50/70 border border-red-200 text-slate-700">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-red-700 uppercase tracking-wider">Avg Accuracy</span>
-                <span className="text-xs font-black text-red-600">
+          {/* Bottom Readiness Indicator Box + Quick Logout */}
+          <div className="space-y-2">
+            {!isCollapsed ? (
+              <div className="p-3 rounded-lg bg-red-50/70 border border-red-200 text-slate-700">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-red-700 uppercase tracking-wider">Avg Accuracy</span>
+                  <span className="text-xs font-black text-red-600">
+                    {totalAttemptsCount > 0 ? `${Math.round(avgAccuracy)}%` : "--"}
+                  </span>
+                </div>
+                <div className="w-full bg-red-200/60 rounded-full h-1.5 mt-1.5 overflow-hidden">
+                  <div
+                    className="bg-red-600 h-1.5 rounded-full transition-all"
+                    style={{ width: `${totalAttemptsCount > 0 ? Math.min(100, Math.round(avgAccuracy)) : 0}%` }}
+                  ></div>
+                </div>
+                <p className="text-[10px] text-slate-500 mt-2 leading-tight">
+                  {totalAttemptsCount > 0
+                    ? `${totalAttemptsCount} submitted ${totalAttemptsCount === 1 ? "test" : "tests"} • ${enrolledMyTests.length} enrolled`
+                    : "Enroll & submit any mock test to track your live accuracy."}
+                </p>
+              </div>
+            ) : (
+              <div
+                className="flex justify-center p-2 rounded-lg bg-red-50 border border-red-200"
+                title={`Avg Accuracy: ${totalAttemptsCount > 0 ? `${Math.round(avgAccuracy)}%` : "0%"}`}
+              >
+                <span className="text-[10px] font-black text-red-600">
                   {totalAttemptsCount > 0 ? `${Math.round(avgAccuracy)}%` : "--"}
                 </span>
               </div>
-              <div className="w-full bg-red-200/60 rounded-full h-1.5 mt-1.5 overflow-hidden">
-                <div
-                  className="bg-red-600 h-1.5 rounded-full transition-all"
-                  style={{ width: `${totalAttemptsCount > 0 ? Math.min(100, Math.round(avgAccuracy)) : 0}%` }}
-                ></div>
-              </div>
-              <p className="text-[10px] text-slate-500 mt-2 leading-tight">
-                {totalAttemptsCount > 0
-                  ? `${totalAttemptsCount} submitted ${totalAttemptsCount === 1 ? "test" : "tests"} • ${enrolledMyTests.length} enrolled`
-                  : "Enroll & submit any mock test to track your live accuracy."}
-              </p>
-            </div>
-          ) : (
-            <div
-              className="flex justify-center p-2 rounded-lg bg-red-50 border border-red-200"
-              title={`Avg Accuracy: ${totalAttemptsCount > 0 ? `${Math.round(avgAccuracy)}%` : "0%"}`}
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title={isCollapsed ? "Sign Out Aspirant" : undefined}
+              className={`w-full flex items-center rounded-md border border-slate-200 hover:border-red-200 hover:bg-red-50 text-red-600 font-bold text-xs transition cursor-pointer ${
+                isCollapsed ? "justify-center p-2" : "justify-center gap-2 px-3 py-2"
+              }`}
             >
-              <span className="text-[10px] font-black text-red-600">
-                {totalAttemptsCount > 0 ? `${Math.round(avgAccuracy)}%` : "--"}
-              </span>
-            </div>
-          )}
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              {!isCollapsed && <span>Sign Out</span>}
+            </button>
+          </div>
         </aside>
 
         {/* Mobile Sidebar Backdrop */}
@@ -1560,14 +1733,14 @@ export default function StudentDashboardPage() {
           {activeSection === "overview" && (
             <div className="space-y-6 animate-in fade-in duration-150">
               {/* Welcome Greeting Banner */}
-              <div className="relative rounded-xl bg-gradient-to-r from-red-600 via-red-700 to-red-800 text-white p-5 sm:p-7 shadow-sm overflow-hidden">
+              <div className="relative rounded-xl bg-gradient-to-r from-red-600 via-red-700 to-red-800 text-white p-4 sm:p-7 shadow-sm overflow-hidden">
                 <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-[11px] font-bold text-white mb-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                      <span>Target: {studentProfile.targetExam}</span>
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-[11px] font-bold text-white mb-2 max-w-full">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                      <span className="truncate">Target: {studentProfile.targetExam}</span>
                     </div>
-                    <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight">
+                    <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight break-words">
                       Namaste, {studentProfile.name}!
                     </h1>
                     <p className="text-red-100 text-xs sm:text-sm mt-1 max-w-xl">
@@ -1587,7 +1760,7 @@ export default function StudentDashboardPage() {
                       )}
                     </p>
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 shrink-0 w-full md:w-auto">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 shrink-0 w-full md:w-auto min-w-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -1601,7 +1774,7 @@ export default function StudentDashboardPage() {
                           setActiveSection("all-tests");
                         }
                       }}
-                      className="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-white hover:bg-slate-100 text-red-700 font-black text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto max-w-full px-4 py-2.5 rounded-lg bg-white hover:bg-slate-100 text-red-700 font-black text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer overflow-hidden"
                     >
                       <svg className="w-4 h-4 text-red-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
@@ -1631,11 +1804,11 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* 4 Quick Stat Summary Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
                 {/* 1. Tests Attempted */}
-                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">Tests Attempted</span>
+                <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition flex flex-col justify-between min-w-0">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Tests Attempted</span>
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-red-50 text-red-600 flex items-center justify-center shrink-0">
                       <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
@@ -1643,7 +1816,7 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                   <div className="mt-2 sm:mt-3">
-                    <div className="text-xl sm:text-2xl font-black text-slate-900">
+                    <div className="text-lg sm:text-2xl font-black text-slate-900 truncate">
                       {totalAttemptsCount} {totalAttemptsCount === 1 ? "Test" : "Tests"}
                     </div>
                     <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex flex-wrap items-center gap-1">
@@ -1657,9 +1830,9 @@ export default function StudentDashboardPage() {
                 </div>
 
                 {/* 2. Overall Accuracy */}
-                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">Overall Accuracy</span>
+                <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition flex flex-col justify-between min-w-0">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Overall Accuracy</span>
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                       <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -1667,7 +1840,7 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                   <div className="mt-2 sm:mt-3">
-                    <div className="text-xl sm:text-2xl font-black text-slate-900">
+                    <div className="text-lg sm:text-2xl font-black text-slate-900 truncate">
                       {totalAttemptsCount > 0 ? `${avgAccuracy}%` : "--"}
                     </div>
                     <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 flex flex-wrap items-center gap-1">
@@ -1679,9 +1852,9 @@ export default function StudentDashboardPage() {
                 </div>
 
                 {/* 3. Best / Latest All India Rank */}
-                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">National Rank</span>
+                <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition flex flex-col justify-between min-w-0">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">National Rank</span>
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                       <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
@@ -1689,7 +1862,7 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                   <div className="mt-2 sm:mt-3">
-                    <div className="text-xl sm:text-2xl font-black text-slate-900">
+                    <div className="text-lg sm:text-2xl font-black text-slate-900 truncate">
                       {bestRankAttempt ? `AIR #${bestRankAttempt.airRank}` : "No Rank Yet"}
                     </div>
                     <div className="text-[10px] sm:text-[11px] font-semibold text-red-600 mt-0.5 flex flex-wrap items-center gap-1">
@@ -1709,9 +1882,9 @@ export default function StudentDashboardPage() {
                 </div>
 
                 {/* 4. Active Pass Status */}
-                <div className="bg-white rounded-lg p-3.5 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-500">Test Pass</span>
+                <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs hover:border-red-200 transition flex flex-col justify-between min-w-0">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Test Pass</span>
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
                       <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
@@ -1731,7 +1904,7 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* Subject-Wise Performance Breakdown */}
-              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
+              <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
                   <div>
                     <h2 className="text-base font-bold text-slate-900">Subject Accuracy &amp; Speed Diagnostic</h2>
@@ -1803,7 +1976,7 @@ export default function StudentDashboardPage() {
                       Review detailed question-by-question solutions, AIR rankings, and answer keys
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
                     {attemptHistory.length > 0 && (
                       <div className="relative w-full sm:w-56">
                         <input
@@ -1811,7 +1984,7 @@ export default function StudentDashboardPage() {
                           value={recentSearch}
                           onChange={(e) => setRecentSearch(e.target.value)}
                           placeholder="Search attempt or exam..."
-                          className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
+                          className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-8 pr-7 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
                         />
                         <svg
                           className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"
@@ -1821,12 +1994,22 @@ export default function StudentDashboardPage() {
                         >
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                         </svg>
+                        {recentSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setRecentSearch("")}
+                            aria-label="Clear recent attempts search"
+                            className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+                          >
+                            ✕
+                          </button>
+                        )}
                       </div>
                     )}
                     <button
                       type="button"
                       onClick={() => setActiveSection("my-tests")}
-                      className="px-3 py-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center gap-1.5"
+                      className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
                     >
                       <span>Explore More Mock Tests</span>
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1891,14 +2074,14 @@ export default function StudentDashboardPage() {
                         <button
                           type="button"
                           onClick={() => void openScorecardWithLeaderboard(att)}
-                          className="flex-1 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs text-center transition cursor-pointer shadow-2xs"
+                          className="flex-1 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs text-center transition cursor-pointer shadow-2xs"
                         >
                           View Scorecard
                         </button>
                         <button
                           type="button"
                           onClick={() => handleOpenSolutions(att.id)}
-                          className="flex-1 py-1.5 rounded-md border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs text-center transition cursor-pointer bg-white"
+                          className="flex-1 py-2 rounded-md border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs text-center transition cursor-pointer bg-white"
                         >
                           Solutions
                         </button>
@@ -2005,9 +2188,9 @@ export default function StudentDashboardPage() {
               SECTION 2B: ALL TEST DIRECTORY
           -------------------------------------------------------------- */}
           {activeSection === "all-tests" && (
-            <div className="space-y-6 animate-in fade-in duration-150">
+            <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-150">
               {/* Header & Filters */}
-              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
+              <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3.5 sm:space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -2028,7 +2211,7 @@ export default function StudentDashboardPage() {
                       value={allTestsSearch}
                       onChange={(e) => setAllTestsSearch(e.target.value)}
                       placeholder="Search test name, category, exam..."
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-9 pr-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-9 pr-8 py-2 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
                     />
                     <svg
                       className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5"
@@ -2038,6 +2221,16 @@ export default function StudentDashboardPage() {
                     >
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
+                    {allTestsSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setAllTestsSearch("")}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+                      >
+                        ✕
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -2122,8 +2315,25 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* All Test Cards Grid */}
-              {allTestsFiltered.length === 0 ? (
-                <div className="bg-white rounded-lg p-10 border border-dashed border-slate-300 text-center space-y-1.5">
+              {isCatalogLoading && readyMockTests.length === 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
+                  {[1, 2, 3].map((skel) => (
+                    <div
+                      key={skel}
+                      className="bg-white rounded-lg border border-slate-200 p-4 sm:p-5 space-y-3 animate-pulse"
+                    >
+                      <div className="flex justify-between">
+                        <div className="h-4 w-24 bg-slate-200 rounded" />
+                        <div className="h-4 w-16 bg-slate-200 rounded" />
+                      </div>
+                      <div className="h-5 w-3/4 bg-slate-200 rounded" />
+                      <div className="h-14 w-full bg-slate-100 rounded-md" />
+                      <div className="h-9 w-full bg-slate-200 rounded-md" />
+                    </div>
+                  ))}
+                </div>
+              ) : allTestsFiltered.length === 0 ? (
+                <div className="bg-white rounded-lg p-10 border border-dashed border-slate-300 text-center space-y-2.5">
                   <div className="font-bold text-slate-700 text-sm">
                     {readyMockTests.length === 0
                       ? "No Mock Tests Ready Yet"
@@ -2134,6 +2344,19 @@ export default function StudentDashboardPage() {
                       ? "Mock tests appear here once their questions are added."
                       : 'Try clearing the search query or selecting "All Categories".'}
                   </p>
+                  {readyMockTests.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllTestsCategory("ALL");
+                        setAllTestsSearch("");
+                        setAllTestsTier("all");
+                      }}
+                      className="px-4 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition"
+                    >
+                      Reset Filters
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
@@ -2144,7 +2367,7 @@ export default function StudentDashboardPage() {
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200 truncate">
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200 truncate min-w-0">
                             {test.category} &bull; {test.examName}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -2167,7 +2390,7 @@ export default function StudentDashboardPage() {
                           {test.title}
                         </h3>
 
-                        <div className="grid grid-cols-3 gap-2 mt-3.5 py-2.5 px-3 rounded-md bg-slate-50 border border-slate-100 text-center text-xs">
+                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-3.5 py-2.5 px-2 sm:px-3 rounded-md bg-slate-50 border border-slate-100 text-center text-xs">
                           <div>
                             <div className="text-[10px] text-slate-400 font-semibold uppercase">Questions</div>
                             <div className="font-black text-slate-800">{test.savedQuestionsCount ?? test.questions} Qs</div>
@@ -2213,7 +2436,7 @@ export default function StudentDashboardPage() {
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                               </svg>
-                              <span>Enrolled &bull; Go to My Mock Tests</span>
+                              <span>Enrolled &bull; Open My Tests</span>
                             </button>
                           ) : (
                             <button
@@ -2238,9 +2461,9 @@ export default function StudentDashboardPage() {
           )}
 
           {activeSection === "my-tests" && (
-            <div className="space-y-6 animate-in fade-in duration-150">
+            <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-150">
               {/* Header with Search and Category Filter */}
-              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
+              <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3.5 sm:space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
                     <h1 className="text-xl font-black text-slate-900">Mock Test Series Catalog</h1>
@@ -2255,7 +2478,7 @@ export default function StudentDashboardPage() {
                       value={testSearch}
                       onChange={(e) => setTestSearch(e.target.value)}
                       placeholder="Search mock tests by name or exam..."
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-9 pr-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-9 pr-8 py-2 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
                     />
                     <svg
                       className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5"
@@ -2265,6 +2488,16 @@ export default function StudentDashboardPage() {
                     >
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
+                    {testSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setTestSearch("")}
+                        aria-label="Clear mock test search"
+                        className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+                      >
+                        ✕
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -2348,7 +2581,24 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* Mock Test Cards Grid */}
-              {filteredTests.length === 0 ? (
+              {isCatalogLoading && enrolledMyTests.length === 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
+                  {[1, 2, 3].map((skel) => (
+                    <div
+                      key={skel}
+                      className="bg-white rounded-lg border border-slate-200 p-4 sm:p-5 space-y-3 animate-pulse"
+                    >
+                      <div className="flex justify-between">
+                        <div className="h-4 w-24 bg-slate-200 rounded" />
+                        <div className="h-4 w-16 bg-slate-200 rounded" />
+                      </div>
+                      <div className="h-5 w-3/4 bg-slate-200 rounded" />
+                      <div className="h-14 w-full bg-slate-100 rounded-md" />
+                      <div className="h-9 w-full bg-slate-200 rounded-md" />
+                    </div>
+                  ))}
+                </div>
+              ) : filteredTests.length === 0 ? (
                 <div className="bg-white rounded-lg p-10 border border-dashed border-slate-300 text-center space-y-3">
                   <div className="font-bold text-slate-800 text-sm">
                     {enrolledMyTests.length === 0
@@ -2360,13 +2610,25 @@ export default function StudentDashboardPage() {
                       ? "Go to All Mock Test in the sidebar to browse available tests and enroll."
                       : "Try clearing your search or category filters."}
                   </p>
-                  {enrolledMyTests.length === 0 && (
+                  {enrolledMyTests.length === 0 ? (
                     <button
                       type="button"
                       onClick={() => setActiveSection("all-tests")}
                       className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
                     >
                       Browse All Mock Test
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTestCategory("ALL");
+                        setTestSearch("");
+                        setTestStatusFilter("all");
+                      }}
+                      className="px-4 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+                    >
+                      Reset Filters
                     </button>
                   )}
                 </div>
@@ -2389,8 +2651,8 @@ export default function StudentDashboardPage() {
                       <div>
                         {/* Tags */}
                         <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200">
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200 truncate">
                               {test.examName}
                             </span>
                             {hasDraft && (
@@ -2399,7 +2661,7 @@ export default function StudentDashboardPage() {
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 shrink-0">
                             {test.isFree ? (
                               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 Free Test
@@ -2421,7 +2683,7 @@ export default function StudentDashboardPage() {
                         </h3>
 
                         {/* Specs */}
-                        <div className="grid grid-cols-3 gap-2 mt-3.5 py-2.5 px-3 rounded-md bg-slate-50 border border-slate-100 text-center text-xs">
+                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-3.5 py-2.5 px-2 sm:px-3 rounded-md bg-slate-50 border border-slate-100 text-center text-xs">
                           <div>
                             <div className="text-[10px] text-slate-400 font-semibold uppercase">Questions</div>
                             <div className="font-black text-slate-800">{test.questions} Qs</div>
@@ -2463,7 +2725,7 @@ export default function StudentDashboardPage() {
                       </div>
 
                       {/* Actions */}
-                      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+                      <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center gap-2">
                         {hasAttempted && attRecord ? (
                           <>
                             <button
@@ -2471,14 +2733,21 @@ export default function StudentDashboardPage() {
                               onClick={() => void openScorecardWithLeaderboard(attRecord)}
                               className="flex-1 py-2 rounded-md bg-white border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs transition cursor-pointer text-center"
                             >
-                              View Scorecard
+                              Scorecard
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSolutions(attRecord.id)}
+                              className="flex-1 py-2 rounded-md bg-white border border-slate-200 hover:border-emerald-200 hover:text-emerald-700 text-slate-700 font-bold text-xs transition cursor-pointer text-center"
+                            >
+                              Solutions
                             </button>
                             <button
                               type="button"
                               onClick={() => setTestToStart(test)}
                               className="flex-1 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer text-center"
                             >
-                              Retake Test
+                              Retake
                             </button>
                           </>
                         ) : (
@@ -2521,177 +2790,366 @@ export default function StudentDashboardPage() {
               SECTION 4: PERFORMANCE & ANALYTICS
           -------------------------------------------------------------- */}
           {activeSection === "analytics" && (
-            <div className="space-y-6 animate-in fade-in duration-150">
-              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
-                <h1 className="text-xl font-black text-slate-900">My Performance</h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Live accuracy, time management, and section mastery computed from your submitted MySQL test attempts
-                </p>
-
-                {totalAttemptsCount === 0 ? (
-                  <div className="mt-5 p-8 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-center space-y-3">
-                    <h3 className="text-sm font-bold text-slate-800">No Test Analytics Available Yet</h3>
-                    <p className="text-xs text-slate-500 max-w-md mx-auto">
-                      Submit at least one Mock Test in the Live CBT interface to view your real accuracy, time-per-question, and section-wise strength diagnostics.
+            <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-150">
+              {/* Top Header Card */}
+              <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center flex-wrap gap-2">
+                      <h1 className="text-lg sm:text-xl font-black text-slate-900">My Performance</h1>
+                      <span className="px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200 text-[11px] font-black">
+                        {totalAttemptsCount} {totalAttemptsCount === 1 ? "Test" : "Tests"} Analyzed
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Live accuracy, time management, and section mastery computed from your submitted tests
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection("all-tests")}
-                      className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer"
-                    >
-                      Explore Mock Tests
-                    </button>
                   </div>
-                ) : (
-                  <>
-                    {/* Score Progression Comparison */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
-                      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                        <span className="text-xs font-bold text-slate-500">Average Score</span>
-                        <div className="text-2xl font-black text-slate-900 mt-1">
-                          {avgScoreNumeric} / {avgTotalMarks}
+
+                  {totalAttemptsCount > 0 && (
+                    <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("solutions")}
+                        className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition cursor-pointer text-center whitespace-nowrap"
+                      >
+                        My Solutions
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("all-tests")}
+                        className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer text-center whitespace-nowrap"
+                      >
+                        Explore Tests
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {totalAttemptsCount === 0 ? (
+                <div className="bg-white rounded-lg p-6 sm:p-10 border border-dashed border-slate-300 text-center space-y-3 shadow-2xs">
+                  <h3 className="text-sm font-bold text-slate-800">No Test Analytics Available Yet</h3>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    Submit at least one Mock Test in the Live CBT interface to view your real accuracy, time-per-question, and section-wise strength diagnostics.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("all-tests")}
+                    className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Explore Mock Tests
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* 4 Responsive Performance KPI Cards (2-col mobile, 4-col desktop) */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+                    <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Average Score</span>
+                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-md bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                          </svg>
+                        </span>
+                      </div>
+                      <div className="mt-2 sm:mt-3">
+                        <div className="text-lg sm:text-2xl font-black text-slate-900 truncate">
+                          {avgScoreNumeric}
+                          <span className="text-xs sm:text-sm font-bold text-slate-400"> / {avgTotalMarks}</span>
                         </div>
-                        <div className="text-xs font-semibold text-emerald-600 mt-1">
-                          Across {totalAttemptsCount} submitted {totalAttemptsCount === 1 ? "attempt" : "attempts"}
+                        <div className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 mt-0.5 truncate">
+                          Avg across {totalAttemptsCount} {totalAttemptsCount === 1 ? "mock" : "mocks"}
                         </div>
                       </div>
-                      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                        <span className="text-xs font-bold text-slate-500">Average Speed</span>
-                        <div className="text-2xl font-black text-slate-900 mt-1">
+                    </div>
+
+                    <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Overall Accuracy</span>
+                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                        </span>
+                      </div>
+                      <div className="mt-2 sm:mt-3">
+                        <div className="text-lg sm:text-2xl font-black text-emerald-600 truncate">
+                          {avgAccuracy}%
+                        </div>
+                        <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 mt-0.5 truncate">
+                          {totalCorrectAll} Correct &bull; {totalIncorrectAll} Wrong
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Question Speed</span>
+                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                        </span>
+                      </div>
+                      <div className="mt-2 sm:mt-3">
+                        <div className="text-lg sm:text-2xl font-black text-slate-900 truncate">
                           {totalAnsweredAll > 0
                             ? `${Math.round(
                                 attemptHistory.reduce((sum, a) => sum + a.timeSpentMinutes * 60, 0) /
                                   totalAnsweredAll
-                              )} sec / question`
-                            : `${avgTimeMinutes} min / test`}
+                              )}s / Q`
+                            : `${avgTimeMinutes}m`}
                         </div>
-                        <div className="text-xs font-semibold text-slate-600 mt-1">
-                          Avg Time Spent: {avgTimeMinutes} mins per mock
-                        </div>
-                      </div>
-                      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                        <span className="text-xs font-bold text-slate-500">Overall Accuracy</span>
-                        <div className="text-2xl font-black text-slate-900 mt-1">{avgAccuracy}%</div>
-                        <div className="text-xs font-semibold text-slate-600 mt-1">
-                          {totalCorrectAll} Correct &bull; {totalIncorrectAll} Incorrect
+                        <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 mt-0.5 truncate">
+                          Avg {avgTimeMinutes} mins / test
                         </div>
                       </div>
                     </div>
 
-                    {/* Strength & Weakness Matrix */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6 pt-5 border-t border-slate-100">
-                      {/* Strong Sections */}
-                      <div className="p-4 rounded-lg bg-emerald-50/50 border border-emerald-200">
-                        <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm mb-3">
-                          <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                    <div className="bg-white rounded-lg p-3 sm:p-4 border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] sm:text-xs font-bold text-slate-500 truncate">Best Rank</span>
+                        <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                           </svg>
-                          <span>Strong Sections (&ge; 75% Accuracy)</span>
-                        </div>
-                        {strongSections.length === 0 ? (
-                          <p className="text-xs text-slate-500">
-                            No section has crossed 75% accuracy yet. Keep practicing!
-                          </p>
-                        ) : (
-                          <div className="space-y-2 text-xs">
-                            {strongSections.map((sec) => (
-                              <div
-                                key={sec.subject}
-                                className="flex items-center justify-between p-2 rounded bg-white border border-emerald-100"
-                              >
-                                <span className="font-semibold text-slate-800">{sec.subject}</span>
-                                <span className="font-bold text-emerald-700">
-                                  {sec.avgAccuracy}% Accuracy ({sec.avgScoreLabel})
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                        </span>
                       </div>
-
-                      {/* Focus Areas */}
-                      <div className="p-4 rounded-lg bg-amber-50/50 border border-amber-200">
-                        <div className="flex items-center gap-2 text-amber-800 font-bold text-sm mb-3">
-                          <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                          </svg>
-                          <span>Focus Improvement Areas (&lt; 75% Accuracy)</span>
+                      <div className="mt-2 sm:mt-3">
+                        <div className="text-lg sm:text-2xl font-black text-red-600 truncate">
+                          {bestRankAttempt ? `AIR #${bestRankAttempt.airRank}` : "--"}
                         </div>
-                        {weakSections.length === 0 ? (
-                          <p className="text-xs text-emerald-700 font-semibold">
-                            Great control! All attempted sections are above 75% accuracy.
-                          </p>
-                        ) : (
-                          <div className="space-y-2 text-xs">
-                            {weakSections.map((sec) => (
-                              <div
-                                key={sec.subject}
-                                className="flex items-center justify-between p-2 rounded bg-white border border-amber-100"
-                              >
-                                <span className="font-semibold text-slate-800">{sec.subject}</span>
-                                <span className="font-bold text-amber-700">
-                                  {sec.avgAccuracy}% Accuracy ({sec.avgScoreLabel})
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                        <div className="text-[10px] sm:text-[11px] font-semibold text-blue-600 mt-0.5 truncate">
+                          {bestRankAttempt ? `${bestRankAttempt.percentile}% Percentile` : "Rank pending"}
+                        </div>
                       </div>
                     </div>
+                  </div>
 
-                    {/* Recent Score Progression Trend */}
-                    {recentScoreProgression.length > 0 && (
-                      <div className="mt-6 pt-5 border-t border-slate-100 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-sm font-bold text-slate-900">
+                  {/* Question Attempt Distribution Bar */}
+                  {totalQuestionsAll > 0 && (
+                    <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <div>
+                          <h2 className="text-sm sm:text-base font-bold text-slate-900">Question Attempt Summary</h2>
+                          <p className="text-[11px] sm:text-xs text-slate-500">
+                            Distribution across {totalQuestionsAll} total questions in submitted mocks
+                          </p>
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-600">
+                          Attempt Rate: {Math.round((totalAnsweredAll / totalQuestionsAll) * 100)}%
+                        </span>
+                      </div>
+
+                      <div className="w-full h-3 rounded-full bg-slate-200 overflow-hidden flex">
+                        <div
+                          className="bg-emerald-500 h-full transition-all"
+                          style={{ width: `${(totalCorrectAll / totalQuestionsAll) * 100}%` }}
+                          title={`Correct: ${totalCorrectAll}`}
+                        />
+                        <div
+                          className="bg-red-500 h-full transition-all"
+                          style={{ width: `${(totalIncorrectAll / totalQuestionsAll) * 100}%` }}
+                          title={`Incorrect: ${totalIncorrectAll}`}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 pt-0.5 text-center sm:text-left">
+                        <div className="p-2 sm:p-2.5 rounded-md bg-emerald-50 border border-emerald-100">
+                          <div className="text-[10px] text-emerald-700 font-bold uppercase">Correct</div>
+                          <div className="text-xs sm:text-sm font-black text-emerald-800 mt-0.5">
+                            {totalCorrectAll}{" "}
+                            <span className="text-[10px] font-semibold">
+                              ({Math.round((totalCorrectAll / totalQuestionsAll) * 100)}%)
+                            </span>
+                          </div>
+                        </div>
+                        <div className="p-2 sm:p-2.5 rounded-md bg-red-50 border border-red-100">
+                          <div className="text-[10px] text-red-700 font-bold uppercase">Incorrect</div>
+                          <div className="text-xs sm:text-sm font-black text-red-800 mt-0.5">
+                            {totalIncorrectAll}{" "}
+                            <span className="text-[10px] font-semibold">
+                              ({Math.round((totalIncorrectAll / totalQuestionsAll) * 100)}%)
+                            </span>
+                          </div>
+                        </div>
+                        <div className="p-2 sm:p-2.5 rounded-md bg-slate-50 border border-slate-200">
+                          <div className="text-[10px] text-slate-600 font-bold uppercase">Skipped</div>
+                          <div className="text-xs sm:text-sm font-black text-slate-800 mt-0.5">
+                            {totalUnattemptedAll}{" "}
+                            <span className="text-[10px] font-semibold">
+                              ({Math.round((totalUnattemptedAll / totalQuestionsAll) * 100)}%)
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Strength & Weakness Matrix (Independent Clean Responsive Cards) */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Strong Sections */}
+                    <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                        <div className="flex items-center gap-2 text-emerald-800 font-bold text-xs sm:text-sm">
+                          <span className="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                            </svg>
+                          </span>
+                          <span>Strong Sections (&ge; 75% Acc)</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black shrink-0">
+                          {strongSections.length}
+                        </span>
+                      </div>
+                      {strongSections.length === 0 ? (
+                        <div className="p-4 rounded-lg bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500 text-center">
+                          No section has crossed 75% accuracy yet. Keep practicing!
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5 text-xs">
+                          {strongSections.map((sec) => (
+                            <div
+                              key={sec.subject}
+                              className="p-2.5 sm:p-3 rounded-lg bg-emerald-50/40 border border-emerald-100 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-900 min-w-0 break-words">
+                                  {sec.subject}
+                                </span>
+                                <span className="font-black text-emerald-700 shrink-0 text-[11px] sm:text-xs whitespace-nowrap">
+                                  {sec.avgAccuracy}% ({sec.avgScoreLabel})
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-emerald-100 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-emerald-600 rounded-full"
+                                  style={{ width: `${Math.min(100, Math.max(0, sec.avgAccuracy))}%` }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Focus Areas */}
+                    <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                        <div className="flex items-center gap-2 text-amber-800 font-bold text-xs sm:text-sm">
+                          <span className="w-6 h-6 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                          </span>
+                          <span>Focus Areas (&lt; 75% Acc)</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black shrink-0">
+                          {weakSections.length}
+                        </span>
+                      </div>
+                      {weakSections.length === 0 ? (
+                        <div className="p-4 rounded-lg bg-emerald-50/40 border border-emerald-100 text-xs text-emerald-700 font-semibold text-center">
+                          Great control! All attempted sections are above 75% accuracy.
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5 text-xs">
+                          {weakSections.map((sec) => (
+                            <div
+                              key={sec.subject}
+                              className="p-2.5 sm:p-3 rounded-lg bg-amber-50/40 border border-amber-100 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-900 min-w-0 break-words">
+                                  {sec.subject}
+                                </span>
+                                <span className="font-black text-amber-700 shrink-0 text-[11px] sm:text-xs whitespace-nowrap">
+                                  {sec.avgAccuracy}% ({sec.avgScoreLabel})
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-amber-100 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-amber-500 rounded-full"
+                                  style={{ width: `${Math.min(100, Math.max(0, sec.avgAccuracy))}%` }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Recent Score Progression Trend */}
+                  {recentScoreProgression.length > 0 && (
+                    <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-2.5 border-b border-slate-100">
+                        <div>
+                          <h3 className="text-sm sm:text-base font-bold text-slate-900">
                             Recent Score Progression (Last {recentScoreProgression.length}{" "}
                             {recentScoreProgression.length === 1 ? "Test" : "Tests"})
                           </h3>
-                          <span className="text-[11px] font-semibold text-slate-500">
-                            Score Percentage &amp; Accuracy Trend
-                          </span>
-                        </div>
-                        <div className="space-y-2.5">
-                          {recentScoreProgression.map((att) => {
-                            const scorePct =
-                              att.totalMarks > 0
-                                ? Math.max(0, Math.min(100, Math.round((att.score / att.totalMarks) * 100)))
-                                : 0;
-                            return (
-                              <div
-                                key={att.id}
-                                className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5 text-xs"
-                              >
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-                                  <div className="font-bold text-slate-900 min-w-0 truncate">
-                                    {att.testTitle}{" "}
-                                    <span className="text-[10px] font-semibold text-slate-400">
-                                      ({att.date})
-                                    </span>
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0 font-bold text-[11px] sm:text-xs">
-                                    <span className="text-red-600">
-                                      {att.score}/{att.totalMarks} ({scorePct}%)
-                                    </span>
-                                    <span className="text-emerald-700">{att.accuracy}% Acc</span>
-                                    <span className="text-slate-600">AIR #{att.airRank}</span>
-                                  </div>
-                                </div>
-                                <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                                  <div
-                                    className="h-2 bg-gradient-to-r from-red-500 to-emerald-500 rounded-full transition-all"
-                                    style={{ width: `${scorePct}%` }}
-                                  ></div>
-                                </div>
-                              </div>
-                            );
-                          })}
+                          <p className="text-[11px] text-slate-500">
+                            Score percentage, accuracy, and rank trend across your latest mocks
+                          </p>
                         </div>
                       </div>
-                    )}
-                  </>
-                )}
-              </div>
+                      <div className="space-y-2.5">
+                        {recentScoreProgression.map((att) => {
+                          const scorePct =
+                            att.totalMarks > 0
+                              ? Math.max(0, Math.min(100, Math.round((att.score / att.totalMarks) * 100)))
+                              : 0;
+                          return (
+                            <div
+                              key={att.id}
+                              className="p-3 sm:p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2 text-xs"
+                            >
+                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-900 line-clamp-2 sm:line-clamp-none break-words">
+                                    {att.testTitle}
+                                  </div>
+                                  <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                                    {att.category} &bull; {att.date}
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 font-bold text-[11px]">
+                                  <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                                    {att.score}/{att.totalMarks} ({scorePct}%)
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    {att.accuracy}% Acc
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200">
+                                    AIR #{att.airRank}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void openScorecardWithLeaderboard(att)}
+                                    className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer transition"
+                                  >
+                                    Scorecard
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div
+                                  className="h-2 bg-gradient-to-r from-red-500 to-emerald-500 rounded-full transition-all"
+                                  style={{ width: `${scorePct}%` }}
+                                ></div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           )}
 
@@ -2703,7 +3161,7 @@ export default function StudentDashboardPage() {
               {!selectedSolutionAttemptId ? (
                 <>
                   {/* Step 1: Test Cards Directory */}
-                  <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
+                  <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
@@ -2721,13 +3179,25 @@ export default function StudentDashboardPage() {
                       </div>
 
                       {groupedSolutionTests.length > 0 && (
-                        <input
-                          type="text"
-                          value={solutionSearch}
-                          onChange={(e) => setSolutionSearch(e.target.value)}
-                          placeholder="Search test title or category..."
-                          className="w-full sm:w-64 px-3 py-2 rounded-md border border-slate-300 bg-slate-50 focus:bg-white focus:border-red-600 text-xs font-medium text-slate-900 outline-none"
-                        />
+                        <div className="relative w-full sm:w-64">
+                          <input
+                            type="text"
+                            value={solutionSearch}
+                            onChange={(e) => setSolutionSearch(e.target.value)}
+                            placeholder="Search test title or category..."
+                            className="w-full pl-3 pr-8 py-2 rounded-md border border-slate-300 bg-slate-50 focus:bg-white focus:border-red-600 text-xs font-medium text-slate-900 outline-none"
+                          />
+                          {solutionSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setSolutionSearch("")}
+                              aria-label="Clear solutions search"
+                              className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -2866,7 +3336,7 @@ export default function StudentDashboardPage() {
                             </span>
                           )}
                         </div>
-                        <h1 className="text-lg sm:text-xl font-black text-slate-900 truncate">
+                        <h1 className="text-base sm:text-xl font-black text-slate-900 line-clamp-2 sm:line-clamp-none break-words">
                           {solutionAttemptMeta?.testTitle ||
                             attemptHistory.find((a) => a.id === selectedSolutionAttemptId)?.testTitle ||
                             "Test Solutions"}
@@ -2999,15 +3469,39 @@ export default function StudentDashboardPage() {
                         </div>
 
                         {solutionSubjectsList.length > 0 && (
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] font-bold text-slate-400 uppercase hidden sm:inline">
-                              Section:
-                            </span>
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0 w-full lg:w-auto">
+                            <div className="relative w-full sm:w-52">
+                              <input
+                                type="text"
+                                value={solutionQuestionSearch}
+                                onChange={(e) => setSolutionQuestionSearch(e.target.value)}
+                                placeholder="Find question keyword..."
+                                className="w-full bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg pl-8 pr-7 py-1.5 text-xs font-medium text-slate-800 outline-none"
+                              />
+                              <svg
+                                className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                              </svg>
+                              {solutionQuestionSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSolutionQuestionSearch("")}
+                                  aria-label="Clear question search"
+                                  className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
                             <select
                               aria-label="Filter by Section"
                               value={selectedSolutionSubject}
                               onChange={(e) => setSelectedSolutionSubject(e.target.value)}
-                              className="w-full sm:w-auto max-w-full sm:max-w-[280px] px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white text-xs font-bold text-slate-800 outline-none focus:border-red-600 cursor-pointer"
+                              className="w-full sm:w-auto max-w-full sm:max-w-[240px] px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white text-xs font-bold text-slate-800 outline-none focus:border-red-600 cursor-pointer"
                             >
                               <option value="ALL">
                                 All Sections ({solutionReviewQuestions.length})
@@ -3039,18 +3533,30 @@ export default function StudentDashboardPage() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => setSelectedSolutionAttemptId("")}
+                        onClick={() => {
+                          setSelectedSolutionAttemptId("");
+                          setSolutionQuestionSearch("");
+                        }}
                         className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer"
                       >
                         &larr; Back to Test Cards
                       </button>
                     </div>
                   ) : (() => {
+                    const qKeyword = solutionQuestionSearch.trim().toLowerCase();
                     const filteredQuestions = solutionReviewQuestions.filter((q) => {
                       const matchesSection =
                         selectedSolutionSubject === "ALL" ||
                         q.sectionName === selectedSolutionSubject;
                       if (!matchesSection) return false;
+                      if (qKeyword) {
+                        const inText = q.questionText.toLowerCase().includes(qKeyword);
+                        const inExpl = (q.explanation || "").toLowerCase().includes(qKeyword);
+                        const inOpts = q.options.some((opt) =>
+                          opt.toLowerCase().includes(qKeyword)
+                        );
+                        if (!inText && !inExpl && !inOpts) return false;
+                      }
                       const isSkipped = q.selectedOption === null || q.selectedOption === undefined;
                       const isCorrect = !isSkipped && q.selectedOption === q.correctOption;
                       if (solutionStatusFilter === "correct") return isCorrect;
@@ -3070,6 +3576,7 @@ export default function StudentDashboardPage() {
                             onClick={() => {
                               setSolutionStatusFilter("all");
                               setSelectedSolutionSubject("ALL");
+                              setSolutionQuestionSearch("");
                             }}
                             className="px-4 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer"
                           >
@@ -3094,12 +3601,12 @@ export default function StudentDashboardPage() {
                               className="bg-white rounded-lg border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-4"
                             >
                               {/* Question Header */}
-                              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
-                                <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
+                                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-wrap">
                                   <span className="w-6 h-6 rounded bg-slate-900 text-white font-black text-xs flex items-center justify-center shrink-0">
                                     {qNumber}
                                   </span>
-                                  <span className="font-bold text-slate-800 truncate">
+                                  <span className="font-bold text-slate-800 break-words">
                                     {q.sectionName}
                                   </span>
                                   <span className="text-slate-400">&bull;</span>
@@ -3109,7 +3616,7 @@ export default function StudentDashboardPage() {
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
                                   <span
-                                    className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded border whitespace-nowrap ${
                                       isSkipped
                                         ? "bg-slate-100 text-slate-600 border-slate-200"
                                         : isCorrect
@@ -3127,7 +3634,7 @@ export default function StudentDashboardPage() {
                               </div>
 
                               {/* Question Text */}
-                              <div className="text-sm font-semibold text-slate-900 leading-relaxed whitespace-pre-line break-words">
+                              <div className="text-xs sm:text-sm font-semibold text-slate-900 leading-relaxed whitespace-pre-line break-words">
                                 {q.questionText}
                               </div>
 
@@ -3141,7 +3648,7 @@ export default function StudentDashboardPage() {
                                   return (
                                     <div
                                       key={optIdx}
-                                      className={`p-3 rounded-md border flex items-center justify-between gap-2 ${
+                                      className={`p-2.5 sm:p-3 rounded-md border flex items-start sm:items-center justify-between gap-2 ${
                                         optCorrect
                                           ? "bg-emerald-50/80 border-emerald-300 text-emerald-900 font-bold"
                                           : optUserPick && !optCorrect
@@ -3149,19 +3656,19 @@ export default function StudentDashboardPage() {
                                             : "bg-slate-50 border-slate-200 text-slate-700"
                                       }`}
                                     >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center font-bold text-[10px] shrink-0">
+                                      <div className="flex items-start sm:items-center gap-2 min-w-0">
+                                        <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5 sm:mt-0">
                                           {String.fromCharCode(65 + optIdx)}
                                         </span>
                                         <span className="break-words">{opt}</span>
                                       </div>
                                       {optCorrect && (
-                                        <span className="text-[10px] font-black uppercase text-emerald-700 px-1.5 py-0.5 rounded bg-emerald-100 shrink-0">
+                                        <span className="text-[10px] font-black uppercase text-emerald-700 px-1.5 py-0.5 rounded bg-emerald-100 shrink-0 whitespace-nowrap">
                                           Correct
                                         </span>
                                       )}
                                       {optUserPick && !optCorrect && (
-                                        <span className="text-[10px] font-black uppercase text-red-700 px-1.5 py-0.5 rounded bg-red-100 shrink-0">
+                                        <span className="text-[10px] font-black uppercase text-red-700 px-1.5 py-0.5 rounded bg-red-100 shrink-0 whitespace-nowrap">
                                           Your Choice
                                         </span>
                                       )}
@@ -3186,6 +3693,17 @@ export default function StudentDashboardPage() {
                       </div>
                     );
                   })()}
+                  {solutionReviewQuestions.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                      className="fixed bottom-20 lg:bottom-6 right-4 z-30 px-3 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-lg flex items-center gap-1 cursor-pointer transition"
+                      aria-label="Scroll to top"
+                    >
+                      <span>&uarr;</span>
+                      <span>Top</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -3195,8 +3713,8 @@ export default function StudentDashboardPage() {
               SECTION 8: ASPIRANT SETTINGS
           -------------------------------------------------------------- */}
           {activeSection === "settings" && (
-            <div className="space-y-6 animate-in fade-in duration-150">
-              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
+            <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-150">
+              <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
                 <h1 className="text-xl font-black text-slate-900">Aspirant Profile &amp; Preferences</h1>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Update your exam focus, language choice, and performance alerts
@@ -3296,7 +3814,7 @@ export default function StudentDashboardPage() {
                 <div className="mt-6 pt-5 border-t border-slate-200">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center flex-wrap gap-2">
                         <h3 className="text-sm font-bold text-slate-900">Educational &amp; Residential Address</h3>
                         {studentProfile.isProfileCompleted ? (
                           <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase">
@@ -3317,7 +3835,7 @@ export default function StudentDashboardPage() {
                     <button
                       type="button"
                       onClick={() => setIsProfileModalOpen(true)}
-                      className="px-3.5 py-2 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer self-start sm:self-auto flex items-center gap-1.5"
+                      className="w-full sm:w-auto px-3.5 py-2 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
                     >
                       <span>{studentProfile.isProfileCompleted ? "Edit Qualifications & Address" : "Complete Profile Now"}</span>
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3329,15 +3847,15 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* Security & Active Session Card */}
-              <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-2xs">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="bg-white rounded-lg p-3.5 sm:p-5 border border-slate-200 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div>
                     <h2 className="text-sm font-black text-slate-900">Active Session &amp; Security</h2>
                     <p className="text-xs text-slate-500 mt-0.5">
                       Manage your logged-in device session and credentials.
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
+                  <span className="inline-flex items-center self-start sm:self-auto gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200 shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span>Session Active</span>
                   </span>
@@ -3422,7 +3940,7 @@ export default function StudentDashboardPage() {
                     <button
                       type="submit"
                       disabled={isUpdatingPassword}
-                      className="px-4 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                      className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
                     >
                       {isUpdatingPassword ? "Updating Password..." : "Update Password"}
                     </button>
@@ -3548,22 +4066,22 @@ export default function StudentDashboardPage() {
                   <div>
                     <h4 className="font-bold text-slate-900 mb-2">Subject-Wise Marks vs Topper</h4>
                     <div className="border border-slate-200 rounded-lg overflow-x-auto">
-                      <table className="w-full text-left text-xs min-w-[340px]">
+                      <table className="w-full text-left text-[11px] sm:text-xs">
                         <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
                           <tr>
-                            <th className="py-2.5 px-3">Subject</th>
-                            <th className="py-2.5 px-3">Your Score</th>
-                            <th className="py-2.5 px-3">Accuracy</th>
-                            <th className="py-2.5 px-3">Topper Score</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Subject</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Score</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Accuracy</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Topper</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {selectedScorecard.subjectBreakdown.map((sub, i) => (
                             <tr key={i} className="hover:bg-slate-50">
-                              <td className="py-2.5 px-3 font-semibold text-slate-900">{sub.subject}</td>
-                              <td className="py-2.5 px-3 font-bold text-red-600">{sub.score}</td>
-                              <td className="py-2.5 px-3 text-emerald-600 font-bold">{sub.accuracy}</td>
-                              <td className="py-2.5 px-3 text-slate-500">{sub.topperScore}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 font-semibold text-slate-900">{sub.subject}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 font-bold text-red-600 whitespace-nowrap">{sub.score}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-emerald-600 font-bold whitespace-nowrap">{sub.accuracy}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-slate-500 whitespace-nowrap">{sub.topperScore}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -3574,14 +4092,14 @@ export default function StudentDashboardPage() {
               ) : (
                 /* Top Rankers Leaderboard View */
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <h4 className="font-bold text-slate-900">Top 10 Leaderboard (Live MySQL Ranks)</h4>
                       <p className="text-[11px] text-slate-500">
                         Ranked by highest marks scored, then fastest completion time.
                       </p>
                     </div>
-                    <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+                    <span className="self-start sm:self-auto text-[11px] font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 shrink-0">
                       Your AIR: #{selectedScorecard.airRank} / {selectedScorecard.totalCandidates}
                     </span>
                   </div>
@@ -3596,14 +4114,14 @@ export default function StudentDashboardPage() {
                     </div>
                   ) : (
                     <div className="border border-slate-200 rounded-lg overflow-x-auto">
-                      <table className="w-full text-left text-xs min-w-[380px]">
+                      <table className="w-full text-left text-[11px] sm:text-xs">
                         <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
                           <tr>
-                            <th className="py-2.5 px-3">Rank</th>
-                            <th className="py-2.5 px-3">Aspirant</th>
-                            <th className="py-2.5 px-3">Score</th>
-                            <th className="py-2.5 px-3">Accuracy</th>
-                            <th className="py-2.5 px-3 text-right">Time</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Rank</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Aspirant</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Score</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3">Acc</th>
+                            <th className="py-2 sm:py-2.5 px-2 sm:px-3 text-right">Time</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -3616,7 +4134,7 @@ export default function StudentDashboardPage() {
                                   : "hover:bg-slate-50"
                               }
                             >
-                              <td className="py-2.5 px-3 font-black">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 font-black whitespace-nowrap">
                                 {entry.rank === 1 ? (
                                   <span className="text-amber-600">#1 Topper</span>
                                 ) : entry.rank <= 3 ? (
@@ -3625,7 +4143,7 @@ export default function StudentDashboardPage() {
                                   <span className="text-slate-700">#{entry.rank}</span>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 text-slate-900">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-slate-900">
                                 <span>{entry.studentName}</span>
                                 {entry.isCurrentStudent && (
                                   <span className="ml-1.5 px-1.5 py-0.2 rounded bg-red-600 text-white text-[9px] font-black uppercase">
@@ -3633,14 +4151,14 @@ export default function StudentDashboardPage() {
                                   </span>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 font-bold text-red-600">
-                                {entry.score} / {entry.totalMarks}
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 font-bold text-red-600 whitespace-nowrap">
+                                {entry.score}/{entry.totalMarks}
                               </td>
-                              <td className="py-2.5 px-3 font-bold text-emerald-600">
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 font-bold text-emerald-600 whitespace-nowrap">
                                 {entry.accuracy}%
                               </td>
-                              <td className="py-2.5 px-3 text-right text-slate-500">
-                                {entry.timeSpentMinutes} mins
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right text-slate-500 whitespace-nowrap">
+                                {entry.timeSpentMinutes}m
                               </td>
                             </tr>
                           ))}
@@ -3652,14 +4170,21 @@ export default function StudentDashboardPage() {
               )}
 
               {/* Action Buttons */}
-              <div className="pt-2 flex flex-wrap items-center justify-end gap-2 pb-2 sm:pb-0">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2 pb-2 sm:pb-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedScorecard(null)}
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer text-center order-1 sm:order-3"
+                >
+                  Close
+                </button>
                 <button
                   type="button"
                   disabled={isDownloadingScorecardPdf}
                   onClick={() => void handleDownloadScorecardPdf(selectedScorecard)}
-                  className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs cursor-pointer text-center disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs cursor-pointer text-center disabled:opacity-60 inline-flex items-center justify-center gap-1.5 order-2 sm:order-1"
                 >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                   <span>{isDownloadingScorecardPdf ? "Generating PDF..." : "Download Scorecard PDF"}</span>
@@ -3671,16 +4196,9 @@ export default function StudentDashboardPage() {
                     setSelectedScorecard(null);
                     handleOpenSolutions(attId);
                   }}
-                  className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-md bg-red-600 text-white font-bold text-xs hover:bg-red-700 cursor-pointer shadow-xs text-center"
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-md bg-red-600 text-white font-bold text-xs hover:bg-red-700 cursor-pointer shadow-xs text-center order-3 sm:order-2"
                 >
                   View Solutions
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedScorecard(null)}
-                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer text-center"
-                >
-                  Close
                 </button>
               </div>
             </div>
@@ -3749,11 +4267,11 @@ export default function StudentDashboardPage() {
                 </ul>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2.5 pb-2 sm:pb-0">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-2.5 pb-2 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setTestToStart(null)}
-                  className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer text-center"
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer text-center"
                 >
                   Cancel
                 </button>
@@ -3766,10 +4284,10 @@ export default function StudentDashboardPage() {
                     const targetId = String(starting.dbId ?? starting.id);
                     router.push(`/login/dashboard/exam/${targetId}`);
                   }}
-                  className="flex-1 sm:flex-none px-5 py-2.5 sm:py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>I am Ready to Begin</span>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                   </svg>
                 </button>
@@ -4037,9 +4555,9 @@ export default function StudentDashboardPage() {
       ========================================================================== */}
       <nav
         aria-label="Mobile Bottom App Navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]"
+        className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-1 sm:px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]"
       >
-        <div className="flex items-center justify-around max-w-2xl mx-auto gap-0.5">
+        <div className="flex items-center justify-around max-w-2xl mx-auto">
           {/* Tab 1: Overview */}
           <button
             type="button"
@@ -4047,7 +4565,7 @@ export default function StudentDashboardPage() {
               setActiveSection("overview");
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg transition-colors cursor-pointer flex-1 min-w-0 ${
+            className={`flex flex-col items-center justify-center py-1 px-1 sm:px-2 sm:flex-1 rounded-lg transition-colors cursor-pointer ${
               activeSection === "overview"
                 ? "text-red-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
@@ -4066,7 +4584,7 @@ export default function StudentDashboardPage() {
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
               )}
             </div>
-            <span className="text-[10px] mt-1 tracking-tight">Overview</span>
+            <span className="text-[10px] sm:text-[11px] mt-1 tracking-tight whitespace-nowrap">Overview</span>
           </button>
 
           {/* Tab 2: Tests */}
@@ -4076,7 +4594,7 @@ export default function StudentDashboardPage() {
               setActiveSection("my-tests");
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg transition-colors cursor-pointer flex-1 min-w-0 relative ${
+            className={`flex flex-col items-center justify-center py-1 px-1 sm:px-2 sm:flex-1 rounded-lg transition-colors cursor-pointer relative ${
               activeSection === "my-tests"
                 ? "text-red-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
@@ -4091,14 +4609,14 @@ export default function StudentDashboardPage() {
                   d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
                 />
               </svg>
-              <span className="absolute -top-1.5 -right-2 px-1 rounded-full bg-red-600 text-white text-[9px] font-black leading-none py-0.5">
+              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] text-center px-1 rounded-full bg-red-600 text-white text-[9px] font-black leading-none py-0.5">
                 {enrolledMyTests.length}
               </span>
               {activeSection === "my-tests" && (
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
               )}
             </div>
-            <span className="text-[10px] mt-1 tracking-tight">Mock Tests</span>
+            <span className="text-[10px] sm:text-[11px] mt-1 tracking-tight whitespace-nowrap">Mock Tests</span>
           </button>
 
           {/* Tab 3: All Tests */}
@@ -4108,7 +4626,7 @@ export default function StudentDashboardPage() {
               setActiveSection("all-tests");
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg transition-colors cursor-pointer flex-1 min-w-0 relative ${
+            className={`flex flex-col items-center justify-center py-1 px-1 sm:px-2 sm:flex-1 rounded-lg transition-colors cursor-pointer relative ${
               activeSection === "all-tests"
                 ? "text-red-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
@@ -4123,14 +4641,14 @@ export default function StudentDashboardPage() {
                   d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
                 />
               </svg>
-              <span className="absolute -top-1.5 -right-2 px-1 rounded-full bg-slate-800 text-white text-[9px] font-black leading-none py-0.5">
+              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] text-center px-1 rounded-full bg-slate-800 text-white text-[9px] font-black leading-none py-0.5">
                 {readyMockTests.length}
               </span>
               {activeSection === "all-tests" && (
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
               )}
             </div>
-            <span className="text-[10px] mt-1 tracking-tight">All Tests</span>
+            <span className="text-[10px] sm:text-[11px] mt-1 tracking-tight whitespace-nowrap">All Tests</span>
           </button>
 
           {/* Tab 4: Analytics */}
@@ -4140,7 +4658,7 @@ export default function StudentDashboardPage() {
               setActiveSection("analytics");
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg transition-colors cursor-pointer flex-1 min-w-0 ${
+            className={`flex flex-col items-center justify-center py-1 px-1 sm:px-2 sm:flex-1 rounded-lg transition-colors cursor-pointer ${
               activeSection === "analytics"
                 ? "text-red-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
@@ -4159,21 +4677,21 @@ export default function StudentDashboardPage() {
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-600"></span>
               )}
             </div>
-            <span className="text-[10px] mt-1 tracking-tight">Analytics</span>
+            <span className="text-[10px] sm:text-[11px] mt-1 tracking-tight whitespace-nowrap">Performance</span>
           </button>
 
           {/* Tab 5: Menu / Drawer */}
           <button
             type="button"
             onClick={() => setIsSidebarOpen(true)}
-            className="flex flex-col items-center justify-center py-1 px-1 rounded-lg transition-colors cursor-pointer flex-1 min-w-0 text-slate-500 hover:text-slate-800 font-medium"
+            className="flex flex-col items-center justify-center py-1 px-1 sm:px-2 sm:flex-1 rounded-lg transition-colors cursor-pointer text-slate-500 hover:text-slate-800 font-medium"
           >
             <div className="relative">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </div>
-            <span className="text-[10px] mt-1 tracking-tight">Menu</span>
+            <span className="text-[10px] sm:text-[11px] mt-1 tracking-tight whitespace-nowrap">Menu</span>
           </button>
         </div>
       </nav>
