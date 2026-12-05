@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ExamCategory, MockTest } from "@/types/exam";
 import { toast } from "@/components/ToastProvider";
+import { downloadAnswerKeyPdf } from "@/lib/answerKeyPdf";
 
 type StudentNavSection =
   | "overview"
@@ -86,6 +87,7 @@ export default function StudentDashboardPage() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [inProgressDraftTest, setInProgressDraftTest] = useState<MockTest | null>(null);
   const [profileForm, setProfileForm] = useState({
     highestQualification: "Bachelor's Degree (Graduation)",
@@ -426,6 +428,13 @@ export default function StudentDashboardPage() {
     }
   };
 
+  const escapeHtml = (v: string | number) =>
+    String(v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
   // Print / Save PDF Scorecard in a clean standalone print view
   const handlePrintScorecard = (card: AttemptRecord) => {
     const win = window.open("", "_blank", "width=820,height=720");
@@ -433,20 +442,14 @@ export default function StudentDashboardPage() {
       toast.info("Please allow popups to print or save scorecard PDF.");
       return;
     }
-    const esc = (v: string | number) =>
-      String(v)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
     const rowsHtml = card.subjectBreakdown
       .map(
         (sub) => `
           <tr>
-            <td>${esc(sub.subject)}</td>
-            <td style="font-weight:700;color:#dc2626">${esc(sub.score)}</td>
-            <td style="font-weight:700;color:#059669">${esc(sub.accuracy)}</td>
-            <td>${esc(sub.topperScore)}</td>
+            <td>${escapeHtml(sub.subject)}</td>
+            <td style="font-weight:700;color:#dc2626">${escapeHtml(sub.score)}</td>
+            <td style="font-weight:700;color:#059669">${escapeHtml(sub.accuracy)}</td>
+            <td>${escapeHtml(sub.topperScore)}</td>
           </tr>`
       )
       .join("");
@@ -455,7 +458,7 @@ export default function StudentDashboardPage() {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Scorecard - ${esc(card.testTitle)}</title>
+  <title>Scorecard - ${escapeHtml(card.testTitle)}</title>
   <style>
     body { font-family: Arial, sans-serif; color: #0f172a; padding: 28px; max-width: 780px; margin: auto; }
     .hdr { border-bottom: 3px solid #dc2626; padding-bottom: 12px; margin-bottom: 20px; display:flex; justify-content:space-between; align-items:flex-end; }
@@ -476,28 +479,67 @@ export default function StudentDashboardPage() {
   <div class="hdr">
     <div>
       <div class="brand">YOUR EXAMS TEST &bull; SCORECARD</div>
-      <div class="title">${esc(card.testTitle)}</div>
-      <div class="meta">Candidate: <strong>${esc(studentProfile.name)}</strong> (${esc(studentProfile.email)}) &bull; Date: ${esc(card.date)} &bull; Attempt ID: ${esc(card.id)}</div>
+      <div class="title">${escapeHtml(card.testTitle)}</div>
+      <div class="meta">Candidate: <strong>${escapeHtml(studentProfile.name)}</strong> (${escapeHtml(studentProfile.email)}) &bull; Date: ${escapeHtml(card.date)} &bull; Attempt ID: ${escapeHtml(card.id)}</div>
     </div>
-    <div class="meta">${esc(card.category)}</div>
+    <div class="meta">${escapeHtml(card.category)}</div>
   </div>
   <div class="grid">
-    <div class="box"><div class="lbl">Total Marks</div><div class="val" style="color:#dc2626">${esc(card.score)} / ${esc(card.totalMarks)}</div></div>
-    <div class="box"><div class="lbl">Accuracy</div><div class="val" style="color:#059669">${esc(card.accuracy)}%</div></div>
-    <div class="box"><div class="lbl">All India Rank</div><div class="val">#${esc(card.airRank)} / ${esc(card.totalCandidates)}</div></div>
-    <div class="box"><div class="lbl">Percentile</div><div class="val" style="color:#2563eb">${esc(card.percentile)}%</div></div>
+    <div class="box"><div class="lbl">Total Marks</div><div class="val" style="color:#dc2626">${escapeHtml(card.score)} / ${escapeHtml(card.totalMarks)}</div></div>
+    <div class="box"><div class="lbl">Accuracy</div><div class="val" style="color:#059669">${escapeHtml(card.accuracy)}%</div></div>
+    <div class="box"><div class="lbl">All India Rank</div><div class="val">#${escapeHtml(card.airRank)} / ${escapeHtml(card.totalCandidates)}</div></div>
+    <div class="box"><div class="lbl">Percentile</div><div class="val" style="color:#2563eb">${escapeHtml(card.percentile)}%</div></div>
   </div>
   <div class="stats">
-    <span style="color:#059669">Correct: ${esc(card.correctCount)}</span>
-    <span style="color:#dc2626">Incorrect: ${esc(card.incorrectCount)}</span>
-    <span style="color:#475569">Unattempted: ${esc(card.unattemptedCount)}</span>
-    <span>Time Spent: ${esc(card.timeSpentMinutes)} mins</span>
+    <span style="color:#059669">Correct: ${escapeHtml(card.correctCount)}</span>
+    <span style="color:#dc2626">Incorrect: ${escapeHtml(card.incorrectCount)}</span>
+    <span style="color:#475569">Unattempted: ${escapeHtml(card.unattemptedCount)}</span>
+    <span>Time Spent: ${escapeHtml(card.timeSpentMinutes)} mins</span>
   </div>
   ${rowsHtml ? `<table><thead><tr><th>Section</th><th>Your Score</th><th>Accuracy</th><th>Max Marks</th></tr></thead><tbody>${rowsHtml}</tbody></table>` : ""}
   <script>window.onload = () => { window.print(); };</script>
 </body>
 </html>`);
     win.document.close();
+  };
+
+  // Download Direct Multi-Page `.pdf` File for Answer Key & Solutions
+  const handleDownloadAnswerKey = async () => {
+    if (isDownloadingPdf) return;
+    if (solutionReviewQuestions.length === 0) {
+      toast.info("No questions available to download.");
+      return;
+    }
+
+    setIsDownloadingPdf(true);
+    try {
+      const meta =
+        solutionAttemptMeta ||
+        attemptHistory.find((a) => a.id === selectedSolutionAttemptId) ||
+        null;
+
+      await downloadAnswerKeyPdf(solutionReviewQuestions, {
+        testTitle: meta?.testTitle || "Mock Test Answer Key",
+        category: meta?.category,
+        date: meta?.date,
+        score: meta?.score,
+        totalMarks: meta?.totalMarks,
+        accuracy: meta?.accuracy,
+        airRank: meta?.airRank,
+        correctCount: meta?.correctCount,
+        incorrectCount: meta?.incorrectCount,
+        unattemptedCount: meta?.unattemptedCount,
+        studentName: studentProfile.name,
+        studentEmail: studentProfile.email,
+      });
+      toast.success("Answer Key PDF downloaded!");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to generate Answer Key PDF."
+      );
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   // Complete Student Logout Handler
@@ -1247,7 +1289,7 @@ export default function StudentDashboardPage() {
                 )}
               </button>
 
-              {/* 5. Bilingual Solutions */}
+              {/* 5. My Solutions */}
               <button
                 type="button"
                 onClick={() => {
@@ -1262,15 +1304,15 @@ export default function StudentDashboardPage() {
                     ? "bg-red-600 text-white shadow-2xs"
                     : "text-slate-600 hover:text-red-600 hover:bg-red-50/60"
                 }`}
-                title={isCollapsed ? "Bilingual Solutions" : undefined}
+                title={isCollapsed ? "My Solutions" : undefined}
               >
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                 </svg>
-                {!isCollapsed && <span>Bilingual Solutions</span>}
+                {!isCollapsed && <span>My Solutions</span>}
                 {isCollapsed && (
                   <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
-                    Bilingual Solutions (EN &amp; HI)
+                    My Solutions &amp; Answer Keys
                   </div>
                 )}
               </button>
@@ -2459,7 +2501,7 @@ export default function StudentDashboardPage() {
           )}
 
           {/* -------------------------------------------------------------
-              SECTION 5: BILINGUAL SOLUTIONS
+              SECTION 5: MY SOLUTIONS
           -------------------------------------------------------------- */}
           {activeSection === "solutions" && (
             <div className="space-y-5 animate-in fade-in duration-150">
@@ -2471,7 +2513,7 @@ export default function StudentDashboardPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <h1 className="text-xl font-black text-slate-900">
-                            Test Solutions &amp; Answer Keys
+                            My Solutions &amp; Answer Keys
                           </h1>
                           <span className="px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200 text-[11px] font-black">
                             {groupedSolutionTests.length}{" "}
@@ -2684,6 +2726,22 @@ export default function StudentDashboardPage() {
                               );
                             })}
                           </select>
+                        )}
+
+                        {!solutionLoading && solutionReviewQuestions.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={isDownloadingPdf}
+                            onClick={() => void handleDownloadAnswerKey()}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-xs shadow-2xs transition cursor-pointer"
+                          >
+                            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            <span>
+                              {isDownloadingPdf ? "Generating PDF..." : "Download Answer Key PDF"}
+                            </span>
+                          </button>
                         )}
                       </div>
                     </div>
