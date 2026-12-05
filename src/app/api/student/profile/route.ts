@@ -145,3 +145,97 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const sessionCookie = request.cookies.get("yet_student_session");
+    if (!sessionCookie || !sessionCookie.value) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized. Please sign in first." },
+        { status: 401 }
+      );
+    }
+
+    let tokenData: { studentId?: number; email?: string };
+    try {
+      const decoded = Buffer.from(sessionCookie.value, "base64url").toString("utf-8");
+      tokenData = JSON.parse(decoded);
+    } catch {
+      return NextResponse.json(
+        { success: false, error: "Invalid session. Please sign in again." },
+        { status: 401 }
+      );
+    }
+
+    if (!tokenData || (!tokenData.studentId && !tokenData.email)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid session token." },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const name = String(body.name ?? "").trim();
+    const targetExam = String(body.targetExam ?? "").trim();
+    const rawLang = String(body.preferredLanguage ?? "English").trim();
+    const preferredLanguage = rawLang === "Hindi" ? "Hindi" : "English";
+
+    if (!name || name.length < 2) {
+      return NextResponse.json(
+        { success: false, error: "Please enter a valid full name (at least 2 characters)." },
+        { status: 400 }
+      );
+    }
+
+    try {
+      await initDb();
+    } catch {
+      // safe fallback
+    }
+
+    const pool = await getPool();
+    if (tokenData.studentId) {
+      await pool.query(
+        "UPDATE students SET name = ?, target_exam = COALESCE(NULLIF(?, ''), target_exam), preferred_language = ? WHERE id = ?",
+        [name, targetExam, preferredLanguage, tokenData.studentId]
+      );
+    } else if (tokenData.email) {
+      await pool.query(
+        "UPDATE students SET name = ?, target_exam = COALESCE(NULLIF(?, ''), target_exam), preferred_language = ? WHERE LOWER(email) = ?",
+        [name, targetExam, preferredLanguage, tokenData.email.toLowerCase()]
+      );
+    }
+
+    const selectQuery = tokenData.studentId
+      ? "SELECT id, name, email, phone, target_exam, pass_tier, preferred_language FROM students WHERE id = ? LIMIT 1"
+      : "SELECT id, name, email, phone, target_exam, pass_tier, preferred_language FROM students WHERE LOWER(email) = ? LIMIT 1";
+    const selectParam = tokenData.studentId
+      ? tokenData.studentId
+      : tokenData.email!.toLowerCase();
+
+    const [rows] = await pool.query<mysql.RowDataPacket[]>(selectQuery, [selectParam]);
+    const updated = rows[0] || null;
+
+    return NextResponse.json({
+      success: true,
+      message: "Preferences saved to database.",
+      user: updated
+        ? {
+            id: updated.id,
+            name: updated.name,
+            email: updated.email,
+            phone: updated.phone,
+            targetExam: updated.target_exam,
+            passTier: updated.pass_tier || "Free Starter",
+            preferredLanguage: updated.preferred_language || "English",
+          }
+        : null,
+    });
+  } catch (error: unknown) {
+    console.error("PATCH /api/student/profile error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to save preferences." },
+      { status: 500 }
+    );
+  }
+}

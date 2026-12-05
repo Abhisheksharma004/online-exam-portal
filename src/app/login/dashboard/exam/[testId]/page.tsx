@@ -27,6 +27,7 @@ interface ReviewQuestion {
   selectedOption: number | null;
   marks: number;
   negativeMarks: number;
+  explanation?: string;
 }
 
 interface SubmittedAttempt {
@@ -766,6 +767,17 @@ function LiveCbtExamContent() {
                         );
                       })}
                     </div>
+
+                    {rq.explanation && rq.explanation.trim().length > 0 && (
+                      <div className="p-3 rounded-md bg-blue-50/70 border border-blue-200 text-xs text-slate-800 space-y-1">
+                        <div className="font-black text-blue-800 uppercase text-[10px]">
+                          Solution / Explanation
+                        </div>
+                        <p className="leading-relaxed whitespace-pre-line break-words">
+                          {rq.explanation}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 );
               })}

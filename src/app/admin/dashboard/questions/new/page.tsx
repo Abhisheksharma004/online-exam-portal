@@ -36,6 +36,7 @@ interface QuestionDraftSlot {
   questionText: string;
   options: string[];
   correctOption: number;
+  explanation: string;
 }
 
 interface ParsedImportedQuestion {
@@ -44,6 +45,7 @@ interface ParsedImportedQuestion {
   questionText: string;
   options: string[];
   correctOption: number;
+  explanation: string;
 }
 
 function normalizeCorrectIndex(raw: unknown, optionCount: number): number {
@@ -217,6 +219,9 @@ function parseImportedQuestions(raw: string): {
     ["correctoption", "correct", "answer", "correctanswer", "ans", "answerkey", "rightoption", "rightanswer"],
     hasHeader ? -1 : 5
   );
+  const colExp = hasHeader
+    ? findCol(["explanation", "solution", "sol", "hint", "trick", "shorttrick", "note"], -1)
+    : -1;
 
   if (colQ < 0) {
     return {
@@ -269,12 +274,14 @@ function parseImportedQuestions(raw: string): {
     }
 
     const { options, correctOption } = normalizeOptionsList(rawOpts, rawCorrect);
+    const explanation = colExp >= 0 ? (row[colExp] || "").trim() : "";
     items.push({
       questionNumber,
       section: sectionVal || undefined,
       questionText: qText,
       options,
       correctOption,
+      explanation,
     });
   }
 
@@ -307,6 +314,7 @@ function buildSectionDraftsForTest(
         questionText: matched ? matched.questionEn || matched.questionHi : "",
         options: matched ? [...matched.optionsEn] : ["", "", "", ""],
         correctOption: matched ? matched.correctOption : 0,
+        explanation: matched?.explanation || "",
       };
     });
   }
@@ -400,6 +408,19 @@ function QuestionFormContent() {
       ...prev,
       [sectionName]: (prev[sectionName] || []).map((slot) =>
         slot.slotIndex === slotIndex ? { ...slot, questionText: value } : slot
+      ),
+    }));
+  };
+
+  const updateSlotExplanation = (
+    sectionName: string,
+    slotIndex: number,
+    value: string
+  ) => {
+    setSectionDrafts((prev) => ({
+      ...prev,
+      [sectionName]: (prev[sectionName] || []).map((slot) =>
+        slot.slotIndex === slotIndex ? { ...slot, explanation: value } : slot
       ),
     }));
   };
@@ -521,9 +542,11 @@ function QuestionFormContent() {
       "optionE",
       "optionF",
       "correctOption",
+      "explanation",
     ];
     const numberedRows = Array.from({ length: targetTotal }, (_, idx) => [
       String(idx + 1),
+      "",
       "",
       "",
       "",
@@ -622,6 +645,7 @@ function QuestionFormContent() {
         questionText: item.questionText,
         options: [...item.options],
         correctOption: item.correctOption,
+        explanation: item.explanation || "",
       };
       importedSectionNames.add(secName);
       importedCount++;
@@ -764,7 +788,7 @@ function QuestionFormContent() {
           correctOption: slot.correctOption,
           marks: perQuestionMarks,
           negativeMarks: perQuestionNegative,
-          explanation: "",
+          explanation: slot.explanation.trim(),
         });
       }
     }
@@ -1163,6 +1187,20 @@ function QuestionFormContent() {
                                 );
                               })}
                             </div>
+
+                            <input
+                              type="text"
+                              value={slot.explanation}
+                              onChange={(e) =>
+                                updateSlotExplanation(
+                                  sec.name,
+                                  slot.slotIndex,
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Optional solution explanation / short trick (shown to students after submission)..."
+                              className="w-full p-2 rounded border border-slate-200 bg-white focus:outline-none focus:border-red-500 text-slate-700 font-medium"
+                            />
                           </div>
                         );
                       })}

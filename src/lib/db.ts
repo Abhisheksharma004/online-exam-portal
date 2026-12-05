@@ -96,6 +96,7 @@ export async function initDb(): Promise<void> {
       target_exam VARCHAR(100) NOT NULL DEFAULT 'SSC CGL',
       password_hash VARCHAR(255) NOT NULL,
       pass_tier VARCHAR(50) NOT NULL DEFAULT 'Free Starter',
+      preferred_language VARCHAR(20) NOT NULL DEFAULT 'English',
       is_profile_completed BOOLEAN DEFAULT FALSE,
       highest_qualification VARCHAR(100) DEFAULT NULL,
       stream_specialization VARCHAR(100) DEFAULT NULL,
@@ -133,6 +134,19 @@ export async function initDb(): Promise<void> {
     }
   } catch (migErr) {
     console.warn("Student table column check/migration notice:", migErr);
+  }
+
+  try {
+    const [langCols] = await pool.query<mysql.RowDataPacket[]>(
+      "SHOW COLUMNS FROM students LIKE 'preferred_language'"
+    );
+    if (!langCols || langCols.length === 0) {
+      await pool.query(
+        "ALTER TABLE students ADD COLUMN preferred_language VARCHAR(20) NOT NULL DEFAULT 'English' AFTER pass_tier"
+      );
+    }
+  } catch (langMigErr) {
+    console.warn("Student preferred_language migration notice:", langMigErr);
   }
 
   // 3. Seed requested Admin User
@@ -261,6 +275,7 @@ export async function ensureQuestionsTable(): Promise<void> {
       marks DECIMAL(6,2) NOT NULL DEFAULT 1.00,
       negative_marks DECIMAL(6,2) NOT NULL DEFAULT 0.00,
       languages VARCHAR(120) NOT NULL DEFAULT 'English,Hindi',
+      explanation TEXT DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       INDEX idx_questions_mock_test (mock_test_id),
@@ -269,6 +284,19 @@ export async function ensureQuestionsTable(): Promise<void> {
         ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
+
+  try {
+    const [expCols] = await pool.query<mysql.RowDataPacket[]>(
+      "SHOW COLUMNS FROM mock_test_questions LIKE 'explanation'"
+    );
+    if (!expCols || expCols.length === 0) {
+      await pool.query(
+        "ALTER TABLE mock_test_questions ADD COLUMN explanation TEXT DEFAULT NULL AFTER languages"
+      );
+    }
+  } catch (expMigErr) {
+    console.warn("Question explanation migration notice:", expMigErr);
+  }
 
   global._mysqlQuestionsInitialized = true;
 }

@@ -135,6 +135,8 @@ export async function POST(request: NextRequest) {
             .join(",") || defaultLangs
         : defaultLangs;
 
+      const explanation = String(obj.explanation ?? "").trim();
+
       sanitizedRows.push([
         mockTestId,
         String(obj.categoryCode || testMeta.category_code),
@@ -146,6 +148,7 @@ export async function POST(request: NextRequest) {
         perQuestionMarks,
         perQuestionNegative,
         languages,
+        explanation || "",
       ]);
     }
 
@@ -163,7 +166,7 @@ export async function POST(request: NextRequest) {
       await conn.query("DELETE FROM mock_test_questions WHERE mock_test_id = ?", [mockTestId]);
       await conn.query(
         `INSERT INTO mock_test_questions
-          (mock_test_id, category_code, section_name, slot_index, question_text, options_json, correct_option, marks, negative_marks, languages)
+          (mock_test_id, category_code, section_name, slot_index, question_text, options_json, correct_option, marks, negative_marks, languages, explanation)
          VALUES ?`,
         [sanitizedRows]
       );

@@ -37,6 +37,7 @@ export interface QuestionDbRow extends mysql.RowDataPacket {
   marks: number | string;
   negative_marks: number | string;
   languages: string;
+  explanation?: string | null;
   mock_test_title: string;
   created_at: Date | string;
   updated_at: Date | string;
@@ -75,7 +76,7 @@ export function serializeQuestionRow(row: QuestionDbRow): QuestionRecord {
     correctOption: Math.min(Math.max(Number(row.correct_option) || 0, 0), parsedOptions.length - 1),
     marks: Number(row.marks) || 0,
     negativeMarks: Number(row.negative_marks) || 0,
-    explanation: "",
+    explanation: String(row.explanation || ""),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
   };
@@ -95,7 +96,7 @@ export async function fetchAllQuestionsFromDb(
   const [rows] = await pool.query<QuestionDbRow[]>(
     `SELECT q.id, q.mock_test_id, q.category_code, q.section_name, q.slot_index,
             q.question_text, q.options_json, q.correct_option, q.marks, q.negative_marks,
-            q.languages, q.created_at, q.updated_at,
+            q.languages, q.explanation, q.created_at, q.updated_at,
             m.title AS mock_test_title
      FROM mock_test_questions q
      INNER JOIN mock_tests m ON q.mock_test_id = m.id

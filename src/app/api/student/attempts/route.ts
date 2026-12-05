@@ -160,6 +160,7 @@ export async function GET(request: NextRequest) {
           selectedOption,
           marks: q.marks,
           negativeMarks: q.negativeMarks,
+          explanation: q.explanation || "",
         };
       });
 
@@ -329,6 +330,7 @@ export async function POST(request: NextRequest) {
         selectedOption,
         marks: qMarks,
         negativeMarks: qNeg,
+        explanation: q.explanation || "",
       };
     });
 
