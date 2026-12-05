@@ -1289,7 +1289,7 @@ function LiveCbtExamContent() {
             </div>
 
             <p className="text-slate-600 leading-relaxed">
-              Once submitted, your answers will be evaluated and saved to MySQL database along with your scorecard and All India Rank.
+              Once submitted, your answers will be evaluated and saved along with your scorecard and All India Rank.
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">

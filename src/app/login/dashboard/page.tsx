@@ -4094,7 +4094,7 @@ export default function StudentDashboardPage() {
                 <div className="space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <h4 className="font-bold text-slate-900">Top 10 Leaderboard (Live MySQL Ranks)</h4>
+                      <h4 className="font-bold text-slate-900">Top 10 Leaderboard (Live Ranks)</h4>
                       <p className="text-[11px] text-slate-500">
                         Ranked by highest marks scored, then fastest completion time.
                       </p>

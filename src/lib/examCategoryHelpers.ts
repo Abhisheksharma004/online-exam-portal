@@ -1,5 +1,5 @@
 import mysql from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { ensureEnrollmentsTable, getPool } from "@/lib/db";
 
 export interface CategoryDbRow extends mysql.RowDataPacket {
   id: number;
@@ -13,8 +13,18 @@ export interface CategoryDbRow extends mysql.RowDataPacket {
 }
 
 interface StudentTargetRow extends mysql.RowDataPacket {
+  id: number;
   target_exam: string;
-  student_count: number;
+}
+
+interface CategoryEnrollmentRow extends mysql.RowDataPacket {
+  student_id: number;
+  cat_code: string;
+}
+
+export interface StudentCountContext {
+  students: StudentTargetRow[];
+  enrolledByCatCode: Map<string, Set<number>>;
 }
 
 export interface SerializedExamCategory {
@@ -31,7 +41,7 @@ export interface SerializedExamCategory {
 
 function countMatchingStudents(
   category: CategoryDbRow,
-  studentCounts: StudentTargetRow[]
+  ctx: StudentCountContext
 ): number {
   const codeLower = category.code.trim().toLowerCase();
   const nameLower = category.name.trim().toLowerCase();
@@ -40,8 +50,18 @@ function countMatchingStudents(
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
 
-  let count = 0;
-  for (const row of studentCounts) {
+  const matchedIds = new Set<number>();
+
+  // 1. Students enrolled in mock tests belonging to this category code
+  const enrolledSet = ctx.enrolledByCatCode.get(codeLower);
+  if (enrolledSet) {
+    for (const sid of enrolledSet) {
+      matchedIds.add(sid);
+    }
+  }
+
+  // 2. Students whose target_exam matches this category
+  for (const row of ctx.students) {
     const exam = (row.target_exam || "").trim().toLowerCase();
     if (!exam) continue;
 
@@ -50,15 +70,16 @@ function countMatchingStudents(
     const matchesTarget = targets.some((t) => exam.includes(t) || t.includes(exam));
 
     if (matchesCode || matchesName || matchesTarget) {
-      count += Number(row.student_count) || 0;
+      matchedIds.add(Number(row.id));
     }
   }
-  return count;
+
+  return matchedIds.size;
 }
 
 export function serializeCategoryRow(
   row: CategoryDbRow,
-  studentCounts: StudentTargetRow[]
+  ctx: StudentCountContext
 ): SerializedExamCategory {
   return {
     id: Number(row.id),
@@ -67,23 +88,42 @@ export function serializeCategoryRow(
     targetExams: String(row.target_exams || ""),
     displayCount: String(row.display_count || "0+ Tests"),
     isActive: Boolean(row.is_active),
-    studentCount: countMatchingStudents(row, studentCounts),
+    studentCount: countMatchingStudents(row, ctx),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
 }
 
 export async function getStudentCountsByTarget(): Promise<{
-  rows: StudentTargetRow[];
+  rows: StudentCountContext;
   totalStudents: number;
 }> {
+  await ensureEnrollmentsTable();
   const pool = await getPool();
-  const [rows] = await pool.query<StudentTargetRow[]>(
-    "SELECT target_exam, COUNT(*) AS student_count FROM students GROUP BY target_exam"
+
+  const [students] = await pool.query<StudentTargetRow[]>(
+    "SELECT id, target_exam FROM students"
   );
-  const totalStudents = rows.reduce(
-    (sum, row) => sum + (Number(row.student_count) || 0),
-    0
+  const [enrollmentRows] = await pool.query<CategoryEnrollmentRow[]>(
+    `SELECT e.student_id, LOWER(m.category_code) AS cat_code
+     FROM mock_test_enrollments e
+     INNER JOIN mock_tests m ON m.id = e.mock_test_id`
   );
-  return { rows, totalStudents };
+
+  const enrolledByCatCode = new Map<string, Set<number>>();
+  for (const row of enrollmentRows) {
+    const code = (row.cat_code || "").trim().toLowerCase();
+    if (!code) continue;
+    let set = enrolledByCatCode.get(code);
+    if (!set) {
+      set = new Set<number>();
+      enrolledByCatCode.set(code, set);
+    }
+    set.add(Number(row.student_id));
+  }
+
+  return {
+    rows: { students, enrolledByCatCode },
+    totalStudents: students.length,
+  };
 }

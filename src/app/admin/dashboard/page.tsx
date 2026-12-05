@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import AdminActionButtons from "@/components/AdminActionButtons";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin } from "@/context/AdminContext";
 
@@ -18,11 +19,14 @@ export default function AdminDashboardPage() {
     refreshExamCategories,
     refreshQuestions,
     studentEnrollments,
+    registeredStudents,
     totalEnrollmentRecords,
     enrollmentsLoading,
     enrollmentsError,
     refreshEnrollments,
     removeEnrollment,
+    adminAttempts,
+    refreshAttempts,
   } = useAdmin();
 
   // Search & Filters for Mock Tests
@@ -40,7 +44,8 @@ export default function AdminDashboardPage() {
   const [newNegativeMark, setNewNegativeMark] = useState("0.50");
   const [newIsFree, setNewIsFree] = useState(true);
 
-  // Enrollment Directory Filters & Modal
+  // Enrollment & Registered Students Directory Filters & Modal
+  const [aspirantTab, setAspirantTab] = useState<"enrolled" | "registered">("enrolled");
   const [enrollSearch, setEnrollSearch] = useState("");
   const [enrollTestFilter, setEnrollTestFilter] = useState("ALL");
   const [viewingStudentId, setViewingStudentId] = useState<number | null>(null);
@@ -69,6 +74,60 @@ export default function AdminDashboardPage() {
     viewingStudentId !== null
       ? studentEnrollments.find((g) => g.studentId === viewingStudentId) || null
       : null;
+
+  const filteredRegisteredStudents = useMemo(() => {
+    const q = enrollSearch.trim().toLowerCase();
+    if (!q) return registeredStudents;
+    return registeredStudents.filter(
+      (s) =>
+        s.studentName.toLowerCase().includes(q) ||
+        s.studentEmail.toLowerCase().includes(q) ||
+        s.studentPhone.toLowerCase().includes(q) ||
+        s.targetExam.toLowerCase().includes(q) ||
+        s.location.toLowerCase().includes(q)
+    );
+  }, [registeredStudents, enrollSearch]);
+
+  const handleExportAspirantsCsv = () => {
+    const escapeCsv = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+    const rows =
+      aspirantTab === "enrolled"
+        ? [
+            ["Student ID", "Name", "Email", "Phone", "Target Exam", "Enrolled Count", "Tests"],
+            ...filteredStudentEnrollments.map((g) => [
+              `STU-${g.studentId}`,
+              g.studentName,
+              g.studentEmail,
+              g.studentPhone,
+              g.targetExam,
+              g.totalEnrolled,
+              g.tests.map((t) => t.mockTestTitle).join(" | "),
+            ]),
+          ]
+        : [
+            ["Student ID", "Name", "Email", "Phone", "Target Exam", "Location", "Profile Status", "Enrolled Tests", "Attempts"],
+            ...filteredRegisteredStudents.map((s) => [
+              `STU-${s.studentId}`,
+              s.studentName,
+              s.studentEmail,
+              s.studentPhone,
+              s.targetExam,
+              s.location || "-",
+              s.isProfileCompleted ? "Verified" : "Incomplete",
+              s.enrolledCount,
+              s.attemptCount,
+            ]),
+          ];
+    const csv = rows.map((r) => r.map(escapeCsv).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `aspirants-${aspirantTab}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${rows.length - 1} student records to CSV.`);
+  };
 
   const handleRemoveStudentEnrollment = async (enrollmentId: number) => {
     if (!confirm("Remove this student's enrollment from this mock test?")) return;
@@ -116,7 +175,7 @@ export default function AdminDashboardPage() {
 
       setIsCreateModalOpen(false);
       setNewTitle("");
-      showToast(`"${created.title}" published to MySQL database!`);
+      showToast(`"${created.title}" published successfully!`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to publish mock test.");
     }
@@ -159,11 +218,11 @@ export default function AdminDashboardPage() {
                     Examination Command Dashboard
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Live MySQL overview of exam categories, mock test series, saved questions, and aspirant enrollments.
+                    Live overview of exam categories, mock test series, saved questions, and aspirant enrollments.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 font-medium">Synced with MySQL</span>
+                  <span className="text-xs text-slate-500 font-medium">Live Synced</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -172,7 +231,8 @@ export default function AdminDashboardPage() {
                         refreshExamCategories(true),
                         refreshQuestions(true),
                         refreshEnrollments(true),
-                      ]).then(() => showToast("All dashboard metrics refreshed from MySQL!"));
+                        refreshAttempts(true),
+                      ]).then(() => showToast("All dashboard metrics refreshed!"));
                     }}
                     className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-600 transition cursor-pointer"
                     title="Refresh Live Data"
@@ -263,7 +323,7 @@ export default function AdminDashboardPage() {
                         Published Mock Test Series
                       </h2>
                       <p className="text-xs text-slate-500">
-                        Live mock tests configured in MySQL with saved question counts and attempts.
+                        Live mock tests configured with saved question counts and attempts.
                       </p>
                     </div>
                     <button
@@ -376,6 +436,18 @@ export default function AdminDashboardPage() {
                       <div>
                         <div className="font-bold text-slate-900">Aspirants Directory</div>
                         <div className="text-[11px] text-slate-500">{totalEnrollmentRecords} total enrollments</div>
+                      </div>
+                      <span className="text-red-600 font-black">&rarr;</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("results")}
+                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                    >
+                      <div>
+                        <div className="font-bold text-slate-900">Results &amp; Ranks</div>
+                        <div className="text-[11px] text-slate-500">{adminAttempts.length} submitted exams</div>
                       </div>
                       <span className="text-red-600 font-black">&rarr;</span>
                     </button>
@@ -528,159 +600,348 @@ export default function AdminDashboardPage() {
               VIEW 5: ASPIRANTS & ENROLLED TESTS DIRECTORY (GROUPED BY STUDENT)
           ========================================================================== */}
           {activeSection === "aspirants" && (
-            <div className="space-y-6">
+            <div className="space-y-5 sm:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                    Student Test Enrollments Directory
+                    Aspirants &amp; Enrollment Directory
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Grouped by student — see how many and which Mock Tests each student has enrolled in from MySQL.
+                    View enrolled aspirants or browse all registered aspirant accounts.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                   <span className="px-3 py-1.5 rounded-md bg-white border border-slate-200 text-slate-700">
-                    Students Enrolled: <strong className="text-red-600">{studentEnrollments.length}</strong>
+                    Enrolled: <strong className="text-red-600">{studentEnrollments.length}</strong>
                   </span>
                   <span className="px-3 py-1.5 rounded-md bg-white border border-slate-200 text-slate-700">
-                    Total Enrollments: <strong className="text-slate-900">{totalEnrollmentRecords}</strong>
+                    Registered: <strong className="text-slate-900">{registeredStudents.length}</strong>
                   </span>
-                </div>
-              </div>
-
-              {/* Filter Bar */}
-              <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                <div className="relative sm:col-span-6">
-                  <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                  <input
-                    type="text"
-                    value={enrollSearch}
-                    onChange={(e) => setEnrollSearch(e.target.value)}
-                    placeholder="Search student name, email, phone, or mock test..."
-                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
-                  />
-                </div>
-
-                <div className="sm:col-span-4">
-                  <select
-                    value={enrollTestFilter}
-                    onChange={(e) => setEnrollTestFilter(e.target.value)}
-                    className="w-full bg-slate-50 text-slate-700 text-xs font-bold py-1.5 px-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 cursor-pointer"
-                  >
-                    <option value="ALL">All Mock Tests</option>
-                    {testsList.map((t) => (
-                      <option key={t.dbId ?? t.id} value={String(t.dbId ?? t.id)}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2 text-right">
                   <button
                     type="button"
-                    onClick={() => void refreshEnrollments(false)}
-                    className="w-full py-1.5 px-3 rounded-md border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs transition cursor-pointer"
+                    onClick={handleExportAspirantsCsv}
+                    className="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition"
                   >
-                    Refresh
+                    Export CSV
                   </button>
                 </div>
               </div>
 
-              {/* Single Row per Student Table */}
-              <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
-                      <tr>
-                        <th className="py-2.5 px-3 whitespace-nowrap">Student ID</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">Student &amp; Contact</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">Target Exam</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">Enrolled Tests</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">Last Enrolled</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {enrollmentsLoading && studentEnrollments.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-12 text-center text-slate-500 font-bold">
-                            Loading student enrollments from MySQL...
-                          </td>
-                        </tr>
-                      ) : enrollmentsError && studentEnrollments.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-12 text-center text-red-600 font-bold">
-                            {enrollmentsError}
-                          </td>
-                        </tr>
-                      ) : filteredStudentEnrollments.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-12 text-center text-slate-400">
-                            <div className="font-bold text-slate-600 text-sm">
-                              {studentEnrollments.length === 0
-                                ? "No Student Enrollments Recorded Yet"
-                                : "No Enrolled Students Match Your Filter"}
-                            </div>
-                            <p className="text-xs mt-1">
-                              When students click &ldquo;Enroll Test&rdquo; on their dashboard, their enrollments appear here automatically.
-                            </p>
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredStudentEnrollments.map((group) => (
-                          <tr key={group.studentId} className="hover:bg-red-50/20 transition">
-                            <td className="py-2.5 px-3 font-mono font-bold text-slate-400 whitespace-nowrap">
-                              #STU-{group.studentId}
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-slate-900">{group.studentName}</span>
-                                <span className="text-[11px] text-slate-500">
-                                  ({group.studentPhone || group.studentEmail})
-                                </span>
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
-                                {group.targetExam || "General"}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[10px]">
-                                  {group.totalEnrolled} Test{group.totalEnrolled !== 1 ? "s" : ""}
-                                </span>
-                                <span
-                                  title={group.tests.map((t) => t.mockTestTitle).join(", ")}
-                                  className="text-[11px] text-slate-600 font-medium truncate max-w-[200px]"
-                                >
-                                  {group.tests[0]?.mockTestTitle}
-                                  {group.tests.length > 1 ? ` +${group.tests.length - 1} more` : ""}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap text-slate-500 font-medium">
-                              {new Date(group.lastEnrolledAt).toLocaleDateString()}
-                            </td>
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => setViewingStudentId(group.studentId)}
-                                className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] transition cursor-pointer"
-                              >
-                                View Tests ({group.totalEnrolled})
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+              {/* View Mode Toggle + Filter Bar */}
+              <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs space-y-3">
+                <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
+                  <button
+                    type="button"
+                    onClick={() => setAspirantTab("enrolled")}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
+                      aspirantTab === "enrolled"
+                        ? "bg-red-600 text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Enrolled Students ({studentEnrollments.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAspirantTab("registered")}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
+                      aspirantTab === "registered"
+                        ? "bg-red-600 text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    All Registered Accounts ({registeredStudents.length})
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                  <div className={`relative ${aspirantTab === "enrolled" ? "sm:col-span-6" : "sm:col-span-10"}`}>
+                    <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input
+                      type="text"
+                      value={enrollSearch}
+                      onChange={(e) => setEnrollSearch(e.target.value)}
+                      placeholder="Search student name, email, phone, or target exam..."
+                      className="w-full pl-9 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
+                    />
+                    {enrollSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setEnrollSearch("")}
+                        aria-label="Clear aspirant search"
+                        className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  {aspirantTab === "enrolled" && (
+                    <div className="sm:col-span-4">
+                      <select
+                        value={enrollTestFilter}
+                        onChange={(e) => setEnrollTestFilter(e.target.value)}
+                        className="w-full bg-slate-50 text-slate-700 text-xs font-bold py-1.5 px-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 cursor-pointer"
+                      >
+                        <option value="ALL">All Mock Tests</option>
+                        {testsList.map((t) => (
+                          <option key={t.dbId ?? t.id} value={String(t.dbId ?? t.id)}>
+                            {t.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="sm:col-span-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => void refreshEnrollments(false)}
+                      className="w-full py-1.5 px-3 rounded-md border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs transition cursor-pointer"
+                    >
+                      Refresh
+                    </button>
+                  </div>
                 </div>
               </div>
+
+              {aspirantTab === "enrolled" ? (
+                <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+                  {/* Mobile Touch Cards (sm:hidden) */}
+                  <div className="sm:hidden divide-y divide-slate-100">
+                    {enrollmentsLoading && studentEnrollments.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-500 font-bold">
+                        Loading student enrollments...
+                      </div>
+                    ) : enrollmentsError && studentEnrollments.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-red-600 font-bold">
+                        {enrollmentsError}
+                      </div>
+                    ) : filteredStudentEnrollments.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-400">
+                        No enrolled students match your filter.
+                      </div>
+                    ) : (
+                      filteredStudentEnrollments.map((group) => (
+                        <div key={group.studentId} className="p-3.5 space-y-2.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 truncate">{group.studentName}</div>
+                              <div className="text-[11px] text-slate-500 truncate">
+                                {group.studentPhone || group.studentEmail}
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[10px] shrink-0">
+                              {group.totalEnrolled} Test{group.totalEnrolled !== 1 ? "s" : ""}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <span className="text-[11px] text-slate-500 truncate">
+                              {group.tests[0]?.mockTestTitle}
+                            </span>
+                            <AdminActionButtons
+                              onView={() => setViewingStudentId(group.studentId)}
+                              itemLabel={`${group.studentName}'s Enrolled Tests`}
+                            />
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Desktop Table (hidden sm:block) */}
+                  <div className="hidden sm:block overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                        <tr>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Student ID</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Student &amp; Contact</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Target Exam</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Enrolled Tests</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Last Enrolled</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {enrollmentsLoading && studentEnrollments.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-12 text-center text-slate-500 font-bold">
+                              Loading student enrollments...
+                            </td>
+                          </tr>
+                        ) : enrollmentsError && studentEnrollments.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-12 text-center text-red-600 font-bold">
+                              {enrollmentsError}
+                            </td>
+                          </tr>
+                        ) : filteredStudentEnrollments.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-12 text-center text-slate-400">
+                              <div className="font-bold text-slate-600 text-sm">
+                                {studentEnrollments.length === 0
+                                  ? "No Student Enrollments Recorded Yet"
+                                  : "No Enrolled Students Match Your Filter"}
+                              </div>
+                              <p className="text-xs mt-1">
+                                When students click &ldquo;Enroll Test&rdquo; on their dashboard, their enrollments appear here automatically.
+                              </p>
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredStudentEnrollments.map((group) => (
+                            <tr key={group.studentId} className="hover:bg-red-50/20 transition">
+                              <td className="py-2.5 px-3 font-mono font-bold text-slate-400 whitespace-nowrap">
+                                #STU-{group.studentId}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-bold text-slate-900">{group.studentName}</span>
+                                  <span className="text-[11px] text-slate-500">
+                                    ({group.studentPhone || group.studentEmail})
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                                  {group.targetExam || "General"}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[10px]">
+                                    {group.totalEnrolled} Test{group.totalEnrolled !== 1 ? "s" : ""}
+                                  </span>
+                                  <span
+                                    title={group.tests.map((t) => t.mockTestTitle).join(", ")}
+                                    className="text-[11px] text-slate-600 font-medium truncate max-w-[200px]"
+                                  >
+                                    {group.tests[0]?.mockTestTitle}
+                                    {group.tests.length > 1 ? ` +${group.tests.length - 1} more` : ""}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap text-slate-500 font-medium">
+                                {new Date(group.lastEnrolledAt).toLocaleDateString()}
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <AdminActionButtons
+                                  onView={() => setViewingStudentId(group.studentId)}
+                                  itemLabel={`${group.studentName}'s Enrolled Tests`}
+                                />
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+                  {/* Mobile Touch Cards for Registered Accounts */}
+                  <div className="sm:hidden divide-y divide-slate-100">
+                    {filteredRegisteredStudents.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-400">
+                        No registered student accounts match your filter.
+                      </div>
+                    ) : (
+                      filteredRegisteredStudents.map((stu) => (
+                        <div key={stu.studentId} className="p-3.5 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 truncate">{stu.studentName}</div>
+                              <div className="text-[11px] text-slate-500 truncate">{stu.studentEmail}</div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
+                                stu.isProfileCompleted
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              }`}
+                            >
+                              {stu.isProfileCompleted ? "Verified" : "Incomplete"}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                            <span>{stu.targetExam || "General"}</span>
+                            <span>&bull;</span>
+                            <span>{stu.enrolledCount} Enrolled</span>
+                            <span>&bull;</span>
+                            <span>{stu.attemptCount} Attempts</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Desktop Table for All Registered Students */}
+                  <div className="hidden sm:block overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                        <tr>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Student ID</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Student Details</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Phone / Location</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Target Exam</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Activity</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap text-right">Profile</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredRegisteredStudents.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-12 text-center text-slate-400">
+                              No registered student accounts match your filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredRegisteredStudents.map((stu) => (
+                            <tr key={stu.studentId} className="hover:bg-red-50/20 transition">
+                              <td className="py-2.5 px-3 font-mono font-bold text-slate-400 whitespace-nowrap">
+                                #STU-{stu.studentId}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <div className="font-bold text-slate-900">{stu.studentName}</div>
+                                <div className="text-[11px] text-slate-500">{stu.studentEmail}</div>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                                <div>{stu.studentPhone || "—"}</div>
+                                {stu.location && (
+                                  <div className="text-[10px] text-slate-400">{stu.location}</div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                                  {stu.targetExam || "General"}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className="font-bold text-slate-800">{stu.enrolledCount} Enrolled</span>
+                                <span className="text-slate-300 mx-1.5">&bull;</span>
+                                <span className="font-semibold text-emerald-700">{stu.attemptCount} Attempts</span>
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                    stu.isProfileCompleted
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-amber-50 text-amber-700 border-amber-200"
+                                  }`}
+                                >
+                                  {stu.isProfileCompleted ? "Verified" : "Incomplete"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

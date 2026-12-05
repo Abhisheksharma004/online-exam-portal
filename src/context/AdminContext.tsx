@@ -2,7 +2,13 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { MockTest, StudentEnrollmentGroup, TestSection } from "@/types/exam";
+import {
+  AdminAttemptRecord,
+  MockTest,
+  RegisteredStudentSummary,
+  StudentEnrollmentGroup,
+  TestSection,
+} from "@/types/exam";
 
 export interface UiQuestionItem {
   id: number;
@@ -29,7 +35,8 @@ export type AdminNavSection =
   | "exam-categories"
   | "mock-tests"
   | "questions"
-  | "aspirants";
+  | "aspirants"
+  | "results";
 
 export interface AdminExamCategory {
   id: number;
@@ -47,7 +54,7 @@ export interface ExamCategoryInput {
   name: string;
   code: string;
   targetExams: string;
-  displayCount: string;
+  displayCount?: string;
   isActive: boolean;
 }
 
@@ -91,11 +98,17 @@ interface AdminContextType {
   deleteTestQuestionsBulk: (mockTestId: number | string) => Promise<void>;
   deleteUiQuestion: (id: number) => Promise<void>;
   studentEnrollments: StudentEnrollmentGroup[];
+  registeredStudents: RegisteredStudentSummary[];
   totalEnrollmentRecords: number;
   enrollmentsLoading: boolean;
   enrollmentsError: string | null;
   refreshEnrollments: (silent?: boolean) => Promise<void>;
   removeEnrollment: (enrollmentId: number) => Promise<void>;
+  adminAttempts: AdminAttemptRecord[];
+  attemptsLoading: boolean;
+  attemptsError: string | null;
+  refreshAttempts: (silent?: boolean) => Promise<void>;
+  deleteAttempt: (attemptId: number) => Promise<void>;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
@@ -124,11 +137,15 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [questionsLoading, setQuestionsLoading] = useState<boolean>(true);
   const [questionsError, setQuestionsError] = useState<string | null>(null);
 
-  // Real-time Student Enrollments State (Grouped by Student from MySQL)
+  // Real-time Student Enrollments & Attempts State (Synced from MySQL)
   const [studentEnrollments, setStudentEnrollments] = useState<StudentEnrollmentGroup[]>([]);
+  const [registeredStudents, setRegisteredStudents] = useState<RegisteredStudentSummary[]>([]);
   const [totalEnrollmentRecords, setTotalEnrollmentRecords] = useState<number>(0);
   const [enrollmentsLoading, setEnrollmentsLoading] = useState<boolean>(true);
   const [enrollmentsError, setEnrollmentsError] = useState<string | null>(null);
+  const [adminAttempts, setAdminAttempts] = useState<AdminAttemptRecord[]>([]);
+  const [attemptsLoading, setAttemptsLoading] = useState<boolean>(true);
+  const [attemptsError, setAttemptsError] = useState<string | null>(null);
 
   const refreshEnrollments = useCallback(async (silent = false) => {
     if (!silent) {
@@ -145,6 +162,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       setStudentEnrollments(
         Array.isArray(data.studentEnrollments) ? data.studentEnrollments : []
       );
+      setRegisteredStudents(
+        Array.isArray(data.registeredStudents) ? data.registeredStudents : []
+      );
       setTotalEnrollmentRecords(
         typeof data.totalEnrollmentRecords === "number" ? data.totalEnrollmentRecords : 0
       );
@@ -155,6 +175,39 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setEnrollmentsLoading(false);
     }
+  }, []);
+
+  const refreshAttempts = useCallback(async (silent = false) => {
+    if (!silent) {
+      setAttemptsLoading(true);
+    }
+    try {
+      const res = await fetch("/api/admin/attempts", {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to load test attempts.");
+      }
+      setAdminAttempts(Array.isArray(data.attempts) ? data.attempts : []);
+      setAttemptsError(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Database sync error";
+      setAttemptsError(message);
+    } finally {
+      setAttemptsLoading(false);
+    }
+  }, []);
+
+  const deleteAttempt = useCallback(async (attemptId: number): Promise<void> => {
+    const res = await fetch(`/api/admin/attempts?attemptId=${attemptId}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Failed to delete attempt.");
+    }
+    setAdminAttempts((prev) => prev.filter((a) => a.attemptId !== attemptId));
   }, []);
 
   const removeEnrollment = useCallback(
@@ -308,6 +361,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       void refreshMockTests(false);
       void refreshQuestions(false);
       void refreshEnrollments(false);
+      void refreshAttempts(false);
     }, 0);
 
     const pollInterval = setInterval(() => {
@@ -316,6 +370,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         void refreshMockTests(true);
         void refreshQuestions(true);
         void refreshEnrollments(true);
+        void refreshAttempts(true);
       }
     }, 10000);
 
@@ -324,6 +379,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       void refreshMockTests(true);
       void refreshQuestions(true);
       void refreshEnrollments(true);
+      void refreshAttempts(true);
     };
     window.addEventListener("focus", handleFocus);
 
@@ -332,7 +388,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       clearInterval(pollInterval);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [refreshExamCategories, refreshMockTests, refreshQuestions, refreshEnrollments]);
+  }, [refreshExamCategories, refreshMockTests, refreshQuestions, refreshEnrollments, refreshAttempts]);
 
   const createExamCategory = useCallback(
     async (input: ExamCategoryInput): Promise<AdminExamCategory> => {
@@ -438,11 +494,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       ? "mock-tests"
       : pathname?.includes("/questions")
         ? "questions"
-        : dashboardTab === "mock-tests" ||
-            dashboardTab === "exam-categories" ||
-            dashboardTab === "questions"
-          ? "overview"
-          : dashboardTab;
+        : pathname?.includes("/results")
+          ? "results"
+          : dashboardTab === "mock-tests" ||
+              dashboardTab === "exam-categories" ||
+              dashboardTab === "questions" ||
+              dashboardTab === "results"
+            ? "overview"
+            : dashboardTab;
 
   const setActiveSection = useCallback(
     (section: AdminNavSection) => {
@@ -458,12 +517,17 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         if (!pathname?.includes("/questions")) {
           router.push("/admin/dashboard/questions");
         }
+      } else if (section === "results") {
+        if (!pathname?.includes("/results")) {
+          router.push("/admin/dashboard/results");
+        }
       } else {
         setDashboardTab(section);
         if (
           pathname?.includes("/mock-tests") ||
           pathname?.includes("/exam-categories") ||
-          pathname?.includes("/questions")
+          pathname?.includes("/questions") ||
+          pathname?.includes("/results")
         ) {
           router.push("/admin/dashboard");
         }
@@ -503,11 +567,17 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         deleteTestQuestionsBulk,
         deleteUiQuestion,
         studentEnrollments,
+        registeredStudents,
         totalEnrollmentRecords,
         enrollmentsLoading,
         enrollmentsError,
         refreshEnrollments,
         removeEnrollment,
+        adminAttempts,
+        attemptsLoading,
+        attemptsError,
+        refreshAttempts,
+        deleteAttempt,
       }}
     >
       {children}

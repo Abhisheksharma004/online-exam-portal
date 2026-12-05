@@ -197,7 +197,7 @@ export default function LoginPage() {
       }, 400);
     } catch (err: unknown) {
       console.error("Registration submission error:", err);
-      toast.error("Could not connect to database server. Please ensure MySQL is running.");
+      toast.error("Could not connect to server. Please try again.");
       setIsLoading(false);
     }
   };

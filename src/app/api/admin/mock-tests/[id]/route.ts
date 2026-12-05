@@ -159,7 +159,7 @@ export async function PATCH(
 
     return NextResponse.json({
       success: true,
-      message: "Mock test updated in MySQL database.",
+      message: "Mock test updated successfully.",
       test: updatedTest,
     });
   } catch (error: unknown) {

@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Database connection failed. Please ensure MySQL service is running.",
+          error: "Database connection failed. Please try again shortly.",
         },
         { status: 500 }
       );

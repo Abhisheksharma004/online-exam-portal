@@ -194,7 +194,7 @@ export default function AdminQuestionsPage() {
           <div className="text-2xl font-black text-slate-900 mt-2">{uiQuestions.length} Qs</div>
           <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Stored in MySQL DB</span>
+            <span>Live Question Bank</span>
           </div>
         </div>
 
@@ -257,8 +257,18 @@ export default function AdminQuestionsPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search mock test, category, or section..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
+            className="w-full pl-9 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear question search"
+              className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+            >
+              ✕
+            </button>
+          )}
         </div>
 
         <div className="lg:col-span-4">
@@ -308,7 +318,7 @@ export default function AdminQuestionsPage() {
               {isLoadingInitial ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-500 font-bold">
-                    Loading mock tests and questions from MySQL database...
+                    Loading mock tests and questions...
                   </td>
                 </tr>
               ) : questionsError && uiQuestions.length === 0 && testsList.length === 0 ? (
@@ -338,6 +348,19 @@ export default function AdminQuestionsPage() {
                           ? 'Click "Add New Question" to add or import questions for a mock test.'
                           : "Try clearing the search query or status filter."}
                       </p>
+                      {testsWithQuestionsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery("");
+                            setFilterCategory("ALL");
+                            setFilterStatus("ALL");
+                          }}
+                          className="mt-2 px-3 py-1.5 rounded bg-slate-900 text-white font-bold text-xs cursor-pointer"
+                        >
+                          Reset Filters
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -572,7 +595,27 @@ export default function AdminQuestionsPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 rounded-b-lg flex items-center justify-end gap-2 shrink-0">
+            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 rounded-b-lg flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const testKey = String(viewingTest.dbId ?? viewingTest.id);
+                  const qs = questionsByTestMap.get(testKey) || [];
+                  const blob = new Blob([JSON.stringify(qs, null, 2)], {
+                    type: "application/json",
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `questions-test-${testKey}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  toast.success(`Exported ${qs.length} questions as JSON.`);
+                }}
+                className="px-3.5 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold cursor-pointer"
+              >
+                Export JSON
+              </button>
               <button
                 type="button"
                 onClick={() => {

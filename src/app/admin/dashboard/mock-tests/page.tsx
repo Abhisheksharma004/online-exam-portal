@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "@/components/ToastProvider";
 import { MockTest, TestSection } from "@/types/exam";
 import { useAdmin } from "@/context/AdminContext";
@@ -22,11 +23,11 @@ const createDefaultSections = (): TestSection[] => [
 ];
 
 export default function AdminMockTestsPage() {
+  const router = useRouter();
   const {
     testsList,
     testsLoading,
     testsError,
-    testsLastSyncedAt,
     refreshMockTests,
     createMockTest,
     updateMockTest,
@@ -174,6 +175,30 @@ export default function AdminMockTestsPage() {
     setNewIsFree(true);
   };
 
+  const handleCloneTest = (test: MockTest) => {
+    setNewCategory(test.category);
+    setNewExamName(test.examName);
+    setNewTitle(`${test.title} (Copy)`);
+    setNewSections(
+      (test.sections && test.sections.length > 0
+        ? test.sections
+        : createDefaultSections()
+      ).map((s, idx) => ({
+        id: `sec-clone-${sectionCounterRef.current++}-${idx}`,
+        name: s.name,
+        questions: s.questions,
+        durationMinutes: s.durationMinutes,
+      }))
+    );
+    setNewTotalMarks(test.totalMarks);
+    setNewNegativeMark(test.negativeMarking || "0.50 marks");
+    setNewLanguages(
+      test.languages && test.languages.length > 0 ? [...test.languages] : ["English", "Hindi"]
+    );
+    setNewIsFree(test.isFree);
+    setIsCreateModalOpen(true);
+  };
+
   const toggleLanguage = (current: string[], lang: string): string[] => {
     if (current.includes(lang)) {
       if (current.length === 1) return current; // Require at least 1 language
@@ -223,7 +248,7 @@ export default function AdminMockTestsPage() {
       setIsCreateModalOpen(false);
       resetCreateForm();
       toast.success(
-        `"${created.title}" saved to MySQL (${created.sections?.length || 0} sections)!`
+        `"${created.title}" created (${created.sections?.length || 0} sections)!`
       );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to save mock test.");
@@ -282,7 +307,7 @@ export default function AdminMockTestsPage() {
     setDeletingId(test.dbId);
     try {
       await deleteMockTest(test.dbId);
-      toast.success("Mock test deleted from MySQL database.");
+      toast.success("Mock test deleted successfully.");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to delete mock test.");
     } finally {
@@ -314,17 +339,6 @@ export default function AdminMockTestsPage() {
   );
   const totalQuestionsSum = testsList.reduce((sum, t) => sum + (t.questions || 0), 0);
 
-  const formatSyncTime = (iso: string | null) => {
-    if (!iso) return "Syncing...";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "Just now";
-    return d.toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  };
-
   return (
     <div className="p-5 sm:p-6 lg:p-8 space-y-6 animate-in fade-in duration-150">
       {/* Header Title & Action */}
@@ -333,12 +347,8 @@ export default function AdminMockTestsPage() {
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
             Mock Test Series Catalog
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
-            <span>Create, edit, configure sectional timing, and sync live with MySQL.</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>Live DB Sync &bull; {formatSyncTime(testsLastSyncedAt)}</span>
-            </span>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Create, edit, and configure sectional timing for mock tests.
           </p>
         </div>
 
@@ -406,7 +416,7 @@ export default function AdminMockTestsPage() {
           </div>
           <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Stored in MySQL DB</span>
+            <span>Live Published Catalog</span>
           </div>
         </div>
 
@@ -473,8 +483,18 @@ export default function AdminMockTestsPage() {
             value={testSearch}
             onChange={(e) => setTestSearch(e.target.value)}
             placeholder="Search by mock test name, exam, category, or section..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
+            className="w-full pl-9 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
           />
+          {testSearch && (
+            <button
+              type="button"
+              onClick={() => setTestSearch("")}
+              aria-label="Clear mock tests search"
+              className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+            >
+              ✕
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
@@ -509,9 +529,90 @@ export default function AdminMockTestsPage() {
         </div>
       </div>
 
-      {/* Test Catalog Table (Updated to match Multi-Section Form & Real-Time DB Fields) */}
+      {/* Test Catalog Table & Mobile Cards */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Touch Cards (sm:hidden) */}
+        <div className="sm:hidden divide-y divide-slate-100">
+          {testsLoading && testsList.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              Loading live mock test series...
+            </div>
+          ) : filteredTests.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400 space-y-2">
+              <div>
+                {testsList.length === 0
+                  ? 'No mock test series stored yet. Tap "Create New Mock Test".'
+                  : "No mock test series match your filter."}
+              </div>
+              {testsList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTestSearch("");
+                    setSelectedCategory("ALL");
+                    setSelectedTier("ALL");
+                  }}
+                  className="px-3 py-1.5 rounded bg-slate-900 text-white font-bold text-xs cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          ) : (
+            filteredTests.map((test) => {
+              const sections = test.sections || [];
+              const savedQs = test.savedQuestionsCount ?? 0;
+              const isQsReady = savedQs >= (test.questions || 0) && savedQs > 0;
+              const targetTestKey = String(test.dbId ?? test.id);
+              return (
+                <div key={`m-${test.dbId || test.id}`} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                        {test.category} &bull; {test.examName}
+                      </span>
+                      <div className="font-bold text-slate-900 mt-1 line-clamp-2">{test.title}</div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded font-black text-[10px] border shrink-0 ${
+                        isQsReady
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : savedQs > 0
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : "bg-slate-50 text-slate-500 border-slate-200"
+                      }`}
+                    >
+                      {savedQs}/{test.questions} Qs
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 flex flex-wrap gap-2">
+                    <span>{sections.length} Sections</span>
+                    <span>&bull;</span>
+                    <span>{test.durationMinutes}m</span>
+                    <span>&bull;</span>
+                    <span>{test.totalMarks} Marks</span>
+                  </div>
+                  <div className="flex items-center justify-end pt-1">
+                    <AdminActionButtons
+                      onManageQuestions={() =>
+                        router.push(`/admin/dashboard/questions/new?testId=${targetTestKey}`)
+                      }
+                      onClone={() => handleCloneTest(test)}
+                      onView={() => setViewingTest(test)}
+                      onEdit={() => setEditingTest({ ...test, sections: [...sections] })}
+                      onDelete={() => void handleDeleteTest(test)}
+                      isDeleting={deletingId === test.dbId}
+                      itemLabel={test.title}
+                    />
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (hidden sm:block) */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
               <tr>
@@ -519,7 +620,7 @@ export default function AdminMockTestsPage() {
                 <th className="py-3 px-4">Mock Test &amp; Exam</th>
                 <th className="py-3 px-4">Category</th>
                 <th className="py-3 px-4">Sections</th>
-                <th className="py-3 px-4">Total Specs</th>
+                <th className="py-3 px-4">Specs &amp; Readiness</th>
                 <th className="py-3 px-4">Access Tier</th>
                 <th className="py-3 px-4">Aspirants</th>
                 <th className="py-3 px-4">Updated</th>
@@ -530,20 +631,38 @@ export default function AdminMockTestsPage() {
               {testsLoading && testsList.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-10 text-center text-slate-400">
-                    Loading live mock test series from MySQL database...
+                    Loading live mock test series...
                   </td>
                 </tr>
               ) : filteredTests.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-400">
-                    {testsList.length === 0
-                      ? 'No mock test series stored in the database yet. Click "Create New Mock Test" to publish one.'
-                      : "No mock test series match your current search or filter."}
+                  <td colSpan={9} className="py-10 text-center text-slate-400 space-y-2">
+                    <div>
+                      {testsList.length === 0
+                        ? 'No mock test series stored in the database yet. Click "Create New Mock Test" to publish one.'
+                        : "No mock test series match your current search or filter."}
+                    </div>
+                    {testsList.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTestSearch("");
+                          setSelectedCategory("ALL");
+                          setSelectedTier("ALL");
+                        }}
+                        className="px-3 py-1.5 rounded bg-slate-900 text-white font-bold text-xs cursor-pointer"
+                      >
+                        Reset Filters
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
                 filteredTests.map((test) => {
                   const sections = test.sections || [];
+                  const savedQs = test.savedQuestionsCount ?? 0;
+                  const isQsReady = savedQs >= (test.questions || 0) && savedQs > 0;
+                  const targetTestKey = String(test.dbId ?? test.id);
                   return (
                     <tr key={test.dbId || test.id} className="hover:bg-red-50/20 transition">
                       <td className="py-3 px-4 font-mono font-bold text-slate-400">
@@ -570,8 +689,22 @@ export default function AdminMockTestsPage() {
                         </button>
                       </td>
                       <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                        <div className="font-bold text-slate-900">
-                          {test.questions} Qs &bull; {test.durationMinutes} Mins
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900">
+                            {test.questions} Qs &bull; {test.durationMinutes} Mins
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded font-black text-[10px] border ${
+                              isQsReady
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : savedQs > 0
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-slate-50 text-slate-500 border-slate-200"
+                            }`}
+                            title="Saved questions in database vs configured total"
+                          >
+                            {savedQs}/{test.questions} Saved
+                          </span>
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5">
                           Marks: {test.totalMarks} &bull; Neg: {test.negativeMarking || "0.50 marks"}
@@ -607,6 +740,10 @@ export default function AdminMockTestsPage() {
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <AdminActionButtons
+                          onManageQuestions={() =>
+                            router.push(`/admin/dashboard/questions/new?testId=${targetTestKey}`)
+                          }
+                          onClone={() => handleCloneTest(test)}
                           onView={() => setViewingTest(test)}
                           onEdit={() => setEditingTest({ ...test, sections: [...sections] })}
                           onDelete={() => void handleDeleteTest(test)}

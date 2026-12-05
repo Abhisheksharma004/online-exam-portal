@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Database connection failed. Please ensure MySQL service is running on port 3306.",
+          error: "Database connection failed. Please try again shortly.",
         },
         { status: 500 }
       );
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Admin authenticated successfully via MySQL database.",
+      message: "Admin authenticated successfully.",
       user: {
         id: user.id,
         email: user.email,

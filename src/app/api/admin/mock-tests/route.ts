@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Mock test series and sections saved to MySQL database.",
+        message: "Mock test series and sections saved successfully.",
         test: createdTest,
       },
       { status: 201 }

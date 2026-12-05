@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Database connection failed. Please ensure MySQL service is running.",
+          error: "Database connection failed. Please try again shortly.",
         },
         { status: 500 }
       );
@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Student account created successfully in MySQL database.",
+      message: "Student account created successfully.",
       user: {
         id: insertResult.insertId,
         name: cleanName,

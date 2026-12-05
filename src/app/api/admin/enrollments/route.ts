@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureAttemptsTable, ensureEnrollmentsTable, getPool } from "@/lib/db";
 import { verifyAdminSession } from "@/lib/adminAuth";
-import { EnrolledTestSummary, StudentEnrollmentGroup } from "@/types/exam";
+import { EnrolledTestSummary, RegisteredStudentSummary, StudentEnrollmentGroup } from "@/types/exam";
 
 interface AdminEnrollmentJoinRow extends mysql.RowDataPacket {
   enrollment_id: number;
@@ -110,10 +110,38 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const [studentRows] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT s.id, s.name, s.email, s.phone, s.target_exam, s.pass_tier,
+              s.city, s.state, s.is_profile_completed, s.created_at,
+              (SELECT COUNT(*) FROM mock_test_enrollments e WHERE e.student_id = s.id) AS enrolled_count,
+              (SELECT COUNT(*) FROM mock_test_attempts a WHERE a.student_id = s.id) AS attempt_count
+       FROM students s
+       ORDER BY s.created_at DESC, s.id DESC`
+    );
+
+    const registeredStudents: RegisteredStudentSummary[] = studentRows.map((s) => {
+      const city = s.city ? String(s.city).trim() : "";
+      const state = s.state ? String(s.state).trim() : "";
+      return {
+        studentId: Number(s.id),
+        studentName: String(s.name),
+        studentEmail: String(s.email),
+        studentPhone: String(s.phone || ""),
+        targetExam: String(s.target_exam || ""),
+        passTier: String(s.pass_tier || "Free Starter"),
+        location: [city, state].filter(Boolean).join(", "),
+        isProfileCompleted: Boolean(s.is_profile_completed),
+        enrolledCount: Number(s.enrolled_count) || 0,
+        attemptCount: Number(s.attempt_count) || 0,
+        createdAt: s.created_at ? new Date(s.created_at).toISOString() : new Date().toISOString(),
+      };
+    });
+
     return NextResponse.json(
       {
         success: true,
         studentEnrollments: Array.from(groupMap.values()),
+        registeredStudents,
         totalEnrollmentRecords: rows.length,
         syncedAt: new Date().toISOString(),
       },

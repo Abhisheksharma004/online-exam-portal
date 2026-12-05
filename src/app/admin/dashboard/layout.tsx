@@ -115,6 +115,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
           isSidebarOpen={isSidebarOpen}
           setIsSidebarOpen={setIsSidebarOpen}
           isCollapsed={isCollapsed}
+          onLogout={handleLogout}
         />
 
         {/* 3. Page Content Area (Only this updates when switching pages) */}

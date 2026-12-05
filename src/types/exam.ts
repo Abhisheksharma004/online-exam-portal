@@ -61,3 +61,37 @@ export interface StudentEnrollmentGroup {
   lastEnrolledAt: string;
   tests: EnrolledTestSummary[];
 }
+
+export interface RegisteredStudentSummary {
+  studentId: number;
+  studentName: string;
+  studentEmail: string;
+  studentPhone: string;
+  targetExam: string;
+  passTier: string;
+  location: string;
+  isProfileCompleted: boolean;
+  enrolledCount: number;
+  attemptCount: number;
+  createdAt: string;
+}
+
+export interface AdminAttemptRecord {
+  attemptId: number;
+  studentId: number;
+  studentName: string;
+  studentEmail: string;
+  mockTestId: number;
+  mockTestTitle: string;
+  categoryCode: string;
+  score: number;
+  totalMarks: number;
+  accuracy: number;
+  correctCount: number;
+  incorrectCount: number;
+  unattemptedCount: number;
+  timeSpentMinutes: number;
+  rank: number;
+  totalTestCandidates: number;
+  submittedAt: string;
+}

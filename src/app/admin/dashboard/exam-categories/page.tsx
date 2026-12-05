@@ -1,22 +1,45 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin, AdminExamCategory } from "@/context/AdminContext";
 import AdminActionButtons from "@/components/AdminActionButtons";
 
+const formatUpdatedTimestamp = (iso: string | undefined) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
 export default function AdminExamCategoriesPage() {
   const {
     examCategories,
+    testsList,
     categoriesLoading,
     categoriesError,
     totalDbStudents,
-    lastSyncedAt,
     refreshExamCategories,
     createExamCategory,
     updateExamCategory,
     deleteExamCategory,
   } = useAdmin();
+
+  const liveTestCountByCode = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const test of testsList) {
+      const code = (test.category || "").trim().toLowerCase();
+      if (!code) continue;
+      map.set(code, (map.get(code) || 0) + 1);
+    }
+    return map;
+  }, [testsList]);
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState("");
@@ -27,7 +50,6 @@ export default function AdminExamCategoriesPage() {
   const [newName, setNewName] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newTargetExams, setNewTargetExams] = useState("");
-  const [newDisplayCount, setNewDisplayCount] = useState("");
   const [newIsActive, setNewIsActive] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -36,7 +58,7 @@ export default function AdminExamCategoriesPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
-  // Create Category Handler (Persisted to MySQL)
+  // Create Category Handler
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newCode.trim()) {
@@ -50,16 +72,14 @@ export default function AdminExamCategoriesPage() {
         name: newName.trim(),
         code: newCode.trim(),
         targetExams: newTargetExams.trim(),
-        displayCount: newDisplayCount.trim() || "0+ Tests",
         isActive: newIsActive,
       });
       setIsCreateModalOpen(false);
       setNewName("");
       setNewCode("");
       setNewTargetExams("");
-      setNewDisplayCount("");
       setNewIsActive(true);
-      toast.success(`"${created.name}" saved to MySQL database!`);
+      toast.success(`"${created.name}" created successfully!`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to save category.");
     } finally {
@@ -67,7 +87,7 @@ export default function AdminExamCategoriesPage() {
     }
   };
 
-  // Edit Category Handler (Persisted to MySQL)
+  // Edit Category Handler
   const handleUpdateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCategory) return;
@@ -83,11 +103,10 @@ export default function AdminExamCategoriesPage() {
         name: editingCategory.name.trim(),
         code: editingCategory.code.trim(),
         targetExams: editingCategory.targetExams.trim(),
-        displayCount: editingCategory.displayCount.trim() || "0+ Tests",
         isActive: editingCategory.isActive,
       });
       setEditingCategory(null);
-      toast.success(`Updated "${updated.name}" in database.`);
+      toast.success(`Updated "${updated.name}" successfully.`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update category.");
     } finally {
@@ -142,17 +161,6 @@ export default function AdminExamCategoriesPage() {
   const activeCount = examCategories.filter((c) => c.isActive).length;
   const draftCount = examCategories.filter((c) => !c.isActive).length;
 
-  const formatTimestamp = (iso: string | null) => {
-    if (!iso) return "Syncing...";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "Just now";
-    return d.toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  };
-
   return (
     <div className="p-5 sm:p-6 lg:p-8 space-y-6 animate-in fade-in duration-150">
       {/* Header Title & Actions */}
@@ -161,12 +169,8 @@ export default function AdminExamCategoriesPage() {
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
             Exam Categories Directory
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
-            <span>Manage competitive exam categories synced in real time with MySQL.</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>Live DB Sync &bull; {formatTimestamp(lastSyncedAt)}</span>
-            </span>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Manage competitive exam categories synced in real time.
           </p>
         </div>
 
@@ -234,7 +238,7 @@ export default function AdminExamCategoriesPage() {
           </div>
           <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Stored in MySQL DB</span>
+            <span>Live Synced Catalog</span>
           </div>
         </div>
 
@@ -285,7 +289,7 @@ export default function AdminExamCategoriesPage() {
             {categoriesLoading && examCategories.length === 0 ? "..." : totalDbStudents.toLocaleString()}
           </div>
           <div className="text-[11px] text-emerald-600 font-bold mt-1">
-            Live from students DB
+            Live registered accounts
           </div>
         </div>
       </div>
@@ -302,8 +306,18 @@ export default function AdminExamCategoriesPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search category by name, code, or target exams..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
+            className="w-full pl-9 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear category search"
+              className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer px-1"
+            >
+              ✕
+            </button>
+          )}
         </div>
 
         {/* Status Filter Pills */}
@@ -329,9 +343,70 @@ export default function AdminExamCategoriesPage() {
         </div>
       </div>
 
-      {/* Categories Table */}
+      {/* Categories Table & Mobile Cards */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Touch Cards (sm:hidden) */}
+        <div className="sm:hidden divide-y divide-slate-100">
+          {categoriesLoading && examCategories.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              Loading live exam categories...
+            </div>
+          ) : filteredCategories.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              {examCategories.length === 0
+                ? 'No exam categories stored yet. Tap "Create Exam Category".'
+                : "No exam categories match your current filter."}
+            </div>
+          ) : (
+            filteredCategories.map((cat) => {
+              const liveTests = liveTestCountByCode.get(cat.code.trim().toLowerCase()) || 0;
+              return (
+                <div key={`m-${cat.id}`} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] font-mono">
+                        {cat.code}
+                      </span>
+                      <div className="font-bold text-slate-900 mt-1">{cat.name}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={togglingId === cat.id}
+                      onClick={() => void handleToggleStatus(cat)}
+                      className={`px-2 py-0.5 rounded font-bold text-[10px] border cursor-pointer transition shrink-0 ${
+                        cat.isActive
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-amber-50 text-amber-700 border-amber-200"
+                      }`}
+                    >
+                      {togglingId === cat.id ? "..." : cat.isActive ? "Active" : "Draft"}
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-slate-500 flex flex-wrap gap-2">
+                    <span className="font-bold text-red-600">
+                      {liveTests} Live Test{liveTests !== 1 ? "s" : ""}
+                    </span>
+                    <span>&bull;</span>
+                    <span>{cat.studentCount.toLocaleString()} Aspirants</span>
+                    <span>&bull;</span>
+                    <span>{formatUpdatedTimestamp(cat.updatedAt)}</span>
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <AdminActionButtons
+                      onEdit={() => setEditingCategory(cat)}
+                      onDelete={() => void handleDeleteCategory(cat)}
+                      isDeleting={deletingId === cat.id}
+                      itemLabel={cat.name}
+                    />
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (hidden sm:block) */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
               <tr>
@@ -339,7 +414,7 @@ export default function AdminExamCategoriesPage() {
                 <th className="py-3 px-4">Category Name</th>
                 <th className="py-3 px-4">Code</th>
                 <th className="py-3 px-4">Target Exams Covered</th>
-                <th className="py-3 px-4">Aspirants (DB)</th>
+                <th className="py-3 px-4">Aspirants</th>
                 <th className="py-3 px-4">Updated</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
@@ -349,73 +424,72 @@ export default function AdminExamCategoriesPage() {
               {categoriesLoading && examCategories.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-slate-400">
-                    Loading live exam categories from MySQL database...
+                    Loading live exam categories...
                   </td>
                 </tr>
               ) : filteredCategories.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-slate-400">
                     {examCategories.length === 0
-                      ? 'No exam categories stored in the database yet. Click "Create Exam Category" to add one.'
+                      ? 'No exam categories stored yet. Click "Create Exam Category" to add one.'
                       : "No exam categories match your current search or filter."}
                   </td>
                 </tr>
               ) : (
-                filteredCategories.map((cat) => (
-                  <tr key={cat.id} className="hover:bg-red-50/20 transition">
-                    <td className="py-3 px-4 font-mono font-bold text-slate-400">
-                      #{cat.id}
-                    </td>
-                    <td className="py-3 px-4 font-bold text-slate-900">
-                      <div>{cat.name}</div>
-                      <span className="text-[10px] text-slate-400 font-normal">
-                        Label: {cat.displayCount}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] font-mono">
-                        {cat.code}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 max-w-xs">
-                      <div className="truncate font-medium text-slate-700">
-                        {cat.targetExams || "—"}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 font-black text-slate-900">
-                      {cat.studentCount.toLocaleString()}
-                    </td>
-                    <td className="py-3 px-4 text-[11px] text-slate-500 whitespace-nowrap">
-                      {new Date(cat.updatedAt).toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </td>
-                    <td className="py-3 px-4">
-                      <button
-                        type="button"
-                        disabled={togglingId === cat.id}
-                        onClick={() => void handleToggleStatus(cat)}
-                        className={`px-2 py-0.5 rounded font-bold text-[10px] border cursor-pointer transition disabled:opacity-50 ${
-                          cat.isActive
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                            : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
-                        }`}
-                      >
-                        {togglingId === cat.id ? "..." : cat.isActive ? "Active" : "Draft"}
-                      </button>
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <AdminActionButtons
-                        onEdit={() => setEditingCategory(cat)}
-                        onDelete={() => void handleDeleteCategory(cat)}
-                        isDeleting={deletingId === cat.id}
-                        itemLabel={cat.name}
-                      />
-                    </td>
-                  </tr>
-                ))
+                filteredCategories.map((cat) => {
+                  const liveTests = liveTestCountByCode.get(cat.code.trim().toLowerCase()) || 0;
+                  return (
+                    <tr key={cat.id} className="hover:bg-red-50/20 transition">
+                      <td className="py-3 px-4 font-mono font-bold text-slate-400">
+                        #{cat.id}
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-900">
+                        <div>{cat.name}</div>
+                        <div className="mt-0.5 text-[10px] font-bold text-red-600">
+                          {liveTests} Live Test{liveTests !== 1 ? "s" : ""}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] font-mono">
+                          {cat.code}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 max-w-xs">
+                        <div className="truncate font-medium text-slate-700">
+                          {cat.targetExams || "—"}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-black text-slate-900">
+                        {cat.studentCount.toLocaleString()}
+                      </td>
+                      <td className="py-3 px-4 text-[11px] text-slate-500 whitespace-nowrap">
+                        {formatUpdatedTimestamp(cat.updatedAt)}
+                      </td>
+                      <td className="py-3 px-4">
+                        <button
+                          type="button"
+                          disabled={togglingId === cat.id}
+                          onClick={() => void handleToggleStatus(cat)}
+                          className={`px-2 py-0.5 rounded font-bold text-[10px] border cursor-pointer transition disabled:opacity-50 ${
+                            cat.isActive
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                              : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                          }`}
+                        >
+                          {togglingId === cat.id ? "..." : cat.isActive ? "Active" : "Draft"}
+                        </button>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <AdminActionButtons
+                          onEdit={() => setEditingCategory(cat)}
+                          onDelete={() => void handleDeleteCategory(cat)}
+                          isDeleting={deletingId === cat.id}
+                          itemLabel={cat.name}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -481,19 +555,6 @@ export default function AdminExamCategoriesPage() {
                   value={newTargetExams}
                   onChange={(e) => setNewTargetExams(e.target.value)}
                   placeholder="e.g., SSC CGL, SSC CHSL, SSC GD"
-                  className="w-full p-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Display Test Count Label
-                </label>
-                <input
-                  type="text"
-                  value={newDisplayCount}
-                  onChange={(e) => setNewDisplayCount(e.target.value)}
-                  placeholder="e.g., 120+ Tests"
                   className="w-full p-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
                 />
               </div>
@@ -598,18 +659,6 @@ export default function AdminExamCategoriesPage() {
                   value={editingCategory.targetExams}
                   onChange={(e) =>
                     setEditingCategory({ ...editingCategory, targetExams: e.target.value })
-                  }
-                  className="w-full p-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Display Count Label</label>
-                <input
-                  type="text"
-                  value={editingCategory.displayCount}
-                  onChange={(e) =>
-                    setEditingCategory({ ...editingCategory, displayCount: e.target.value })
                   }
                   className="w-full p-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 font-medium"
                 />

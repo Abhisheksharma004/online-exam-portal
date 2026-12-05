@@ -83,7 +83,7 @@ export async function PATCH(
 
     await pool.query(
       `UPDATE exam_categories
-       SET name = ?, code = ?, target_exams = ?, display_count = ?, is_active = ?
+       SET name = ?, code = ?, target_exams = ?, display_count = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
       [name, code, targetExams, displayCount, isActive ? 1 : 0, categoryId]
     );

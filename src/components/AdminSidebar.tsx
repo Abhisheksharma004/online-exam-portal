@@ -12,6 +12,7 @@ export interface AdminSidebarProps {
   setIsSidebarOpen: (open: boolean) => void;
   isCollapsed?: boolean;
   totalTestsCount?: number;
+  onLogout?: () => void;
 }
 
 export default function AdminSidebar({
@@ -21,6 +22,7 @@ export default function AdminSidebar({
   setIsSidebarOpen,
   isCollapsed = false,
   totalTestsCount,
+  onLogout,
 }: AdminSidebarProps) {
   const {
     activeSection: contextSection,
@@ -29,12 +31,14 @@ export default function AdminSidebar({
     examCategories,
     uiQuestions,
     studentEnrollments,
+    adminAttempts,
   } = useAdmin();
   const currentSection = activeSection || contextSection;
   const testsCount = typeof totalTestsCount === "number" ? totalTestsCount : contextCount;
   const categoriesCount = examCategories.length;
   const questionsCount = uiQuestions.length;
   const aspirantsCount = studentEnrollments.length;
+  const attemptsCount = adminAttempts.length;
 
   const handleNavClick = (section: AdminNavSection) => {
     setIsSidebarOpen(false);
@@ -131,6 +135,22 @@ export default function AdminSidebar({
       badge: aspirantsCount,
       tooltip: `Aspirants Directory (${aspirantsCount})`,
     },
+    {
+      id: "results",
+      label: "Results & Ranks",
+      icon: (
+        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+          />
+        </svg>
+      ),
+      badge: attemptsCount,
+      tooltip: `Results & Ranks (${attemptsCount})`,
+    },
   ];
 
   return (
@@ -139,17 +159,33 @@ export default function AdminSidebar({
       {isSidebarOpen && (
         <div
           onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 bg-black/40 z-30 lg:hidden backdrop-blur-2xs animate-in fade-in"
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-xs animate-in fade-in"
+          aria-hidden="true"
         />
       )}
 
       {/* Main Sidebar */}
       <aside
-        className={`fixed lg:sticky top-16 z-30 h-[calc(100vh-4rem)] shrink-0 bg-white border-r border-slate-200 p-2.5 flex flex-col justify-between transition-all duration-200 ${
-          isSidebarOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full lg:translate-x-0"
+        className={`fixed lg:sticky top-0 lg:top-16 z-50 lg:z-30 h-dvh lg:h-[calc(100vh-4rem)] shrink-0 bg-white border-r border-slate-200 p-3 sm:p-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-2.5 flex flex-col justify-between transition-transform duration-200 overflow-y-auto ${
+          isSidebarOpen ? "translate-x-0 w-72 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         } ${isCollapsed ? "lg:w-[68px]" : "lg:w-60"}`}
       >
         <div>
+          {/* Mobile Drawer Header */}
+          <div className="lg:hidden pb-3 mb-2 border-b border-slate-100 flex items-center justify-between">
+            <div className="font-black text-xs text-slate-900 tracking-tight">
+              ADMIN MENU
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(false)}
+              className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold cursor-pointer"
+              aria-label="Close Admin Menu"
+            >
+              ✕
+            </button>
+          </div>
+
           <nav className="space-y-1 text-xs font-bold">
             {navItems.map((item) => {
               const isActive = currentSection === item.id;
@@ -197,29 +233,45 @@ export default function AdminSidebar({
           </nav>
         </div>
 
-        {/* Sidebar Footer Card */}
-        <div className="pt-2 border-t border-slate-100">
+        {/* Sidebar Footer */}
+        <div className="pt-2 border-t border-slate-100 space-y-2">
           {!isCollapsed ? (
             <div className="p-2.5 rounded-md bg-red-50/70 border border-red-100 text-xs">
               <div className="font-bold text-red-900 flex items-center justify-between">
-                <span>NTA Engine v2.4</span>
+                <span>Exam Portal Engine</span>
                 <span className="text-[9px] bg-red-600 text-white px-1.5 py-0.5 rounded font-black">
-                  ACTIVE
+                  LIVE
                 </span>
               </div>
               <p className="text-[11px] text-red-700/80 mt-1">
-                TCS &amp; NTA authentic exam timing &amp; negative marking synchronized.
+                {testsCount} tests &bull; {questionsCount} bilingual questions synced.
               </p>
             </div>
           ) : (
             <div
               className="p-1.5 rounded-md bg-red-50 border border-red-100 text-center"
-              title="NTA Engine v2.4 Active"
+              title="Exam Portal Engine Live"
             >
               <span className="text-[9px] font-black text-red-600 block leading-tight">
-                NTA
+                LIVE
               </span>
             </div>
+          )}
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title={isCollapsed ? "Log Out Admin" : undefined}
+              className={`w-full flex items-center rounded-md border border-slate-200 hover:border-red-200 hover:bg-red-50 text-red-600 font-bold text-xs transition cursor-pointer ${
+                isCollapsed ? "justify-center p-2" : "justify-center gap-2 px-3 py-2"
+              }`}
+            >
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              {!isCollapsed && <span>Log Out</span>}
+            </button>
           )}
         </div>
       </aside>

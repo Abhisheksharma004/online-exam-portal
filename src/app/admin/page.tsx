@@ -87,7 +87,7 @@ export default function AdminLoginPage() {
     } catch (err: unknown) {
       console.error("Login submission error:", err);
       setErrorMessage(
-        "Could not connect to authentication server. Please ensure MySQL is running on port 3306."
+        "Could not connect to authentication server. Please try again shortly."
       );
       setIsLoading(false);
     }
@@ -167,7 +167,7 @@ export default function AdminLoginPage() {
         <div className="relative z-10 hidden lg:flex flex-col my-auto py-8">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-white text-xs font-bold tracking-wide w-fit mb-6 border border-white/20">
             <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-            <span>MySQL Authenticated Access</span>
+            <span>Secure Admin Access</span>
           </div>
 
           <h2 className="text-3xl xl:text-4xl font-black leading-tight text-white tracking-tight">
@@ -175,7 +175,7 @@ export default function AdminLoginPage() {
           </h2>
 
           <p className="mt-4 text-sm text-red-100/90 leading-relaxed max-w-lg">
-            Direct database access to publish test series, monitor live candidates in real-time, inspect question sets, and manage platform passes.
+            Direct portal access to publish test series, monitor live candidates in real-time, inspect question sets, and manage platform passes.
           </p>
 
           {/* Core Privileges */}
@@ -187,7 +187,7 @@ export default function AdminLoginPage() {
                 </svg>
               </div>
               <span className="text-xs font-semibold text-white/95">
-                MySQL Database Storage (`admin_users` table)
+                Secure Role-Based Admin Authentication
               </span>
             </div>
 
@@ -232,7 +232,7 @@ export default function AdminLoginPage() {
               Admin Login
             </h1>
             <p className="text-sm text-gray-500 mt-1.5">
-              Enter your MySQL-verified admin credentials to access the console
+              Enter your verified admin credentials to access the console
             </p>
           </div>
 
@@ -302,7 +302,7 @@ export default function AdminLoginPage() {
                 </label>
                 <button
                   type="button"
-                  onClick={() => alert("Your configured password in MySQL is Admin@2022")}
+                  onClick={() => alert("Your configured admin password is Admin@2022")}
                   className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
                 >
                   Forgot Password?
@@ -361,7 +361,7 @@ export default function AdminLoginPage() {
                   onChange={(e) => setRememberSession(e.target.checked)}
                   className="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-600 cursor-pointer accent-red-600"
                 />
-                <span className="text-xs">Remember Admin Session (MySQL)</span>
+                <span className="text-xs">Remember Admin Session</span>
               </label>
             </div>
 
