@@ -11,7 +11,6 @@ import MockTestsSection from "@/components/MockTestsSection";
 import LiveCbtDemo from "@/components/LiveCbtDemo";
 import FeaturesSection from "@/components/FeaturesSection";
 import TestimonialsSection from "@/components/TestimonialsSection";
-import PricingSection from "@/components/PricingSection";
 import FaqSection from "@/components/FaqSection";
 import CtaBanner from "@/components/CtaBanner";
 import Footer from "@/components/Footer";
@@ -124,15 +123,6 @@ export default function HomePage() {
     alert(`Welcome ${loggedInUser}! Your test "${test?.title || "Mock Test"}" will start shortly.`);
   };
 
-  // Handle plan selection in Pricing
-  const handleSelectPlan = (planName: string) => {
-    if (planName.toLowerCase().includes("free")) {
-      handleStartTest();
-    } else {
-      router.push("/login");
-    }
-  };
-
   // Filtered Tests (Live from MySQL Database)
   const filteredTests = liveTests.filter((test) => {
     const matchesCat =
@@ -202,10 +192,7 @@ export default function HomePage() {
       {/* 9. Aspirant Testimonials */}
       <TestimonialsSection />
 
-      {/* 10. Pricing Plans (Passes) */}
-      <PricingSection onSelectPlan={handleSelectPlan} />
-
-      {/* 11. FAQs */}
+      {/* 10. FAQs */}
       <FaqSection />
 
       {/* 12. Bottom CTA Banner */}

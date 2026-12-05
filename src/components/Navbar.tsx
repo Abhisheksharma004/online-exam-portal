@@ -164,13 +164,6 @@ export default function Navbar({
             >
               CBT Simulator
             </a>
-            <a
-              href="#pricing"
-              onClick={(e) => handleScrollTo(e, "pricing")}
-              className="hover:text-red-600 transition cursor-pointer"
-            >
-              Pricing
-            </a>
           </nav>
 
           {/* Desktop Action Buttons */}
@@ -252,19 +245,6 @@ export default function Navbar({
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                         </svg>
                         <span>Available Mock Tests</span>
-                      </a>
-                      <a
-                        href="#pricing"
-                        onClick={(e) => {
-                          setProfileMenuOpen(false);
-                          handleScrollTo(e, "pricing");
-                        }}
-                        className="flex items-center gap-2 p-2 rounded-md hover:bg-gray-50 text-xs font-semibold text-gray-700 transition cursor-pointer"
-                      >
-                        <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <span>Upgrade Test Pass</span>
                       </a>
 
                       {onLogout && (
@@ -415,17 +395,6 @@ export default function Navbar({
             className="flex items-center justify-between py-2.5 px-3 rounded-lg text-sm font-semibold text-gray-800 hover:text-red-600 hover:bg-red-50 active:bg-red-100 transition cursor-pointer"
           >
             <span>Why Choose Us</span>
-            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </a>
-
-          <a
-            href="#pricing"
-            onClick={(e) => handleScrollTo(e, "pricing")}
-            className="flex items-center justify-between py-2.5 px-3 rounded-lg text-sm font-semibold text-gray-800 hover:text-red-600 hover:bg-red-50 active:bg-red-100 transition cursor-pointer"
-          >
-            <span>Pricing Plans</span>
             <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>

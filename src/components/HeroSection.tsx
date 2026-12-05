@@ -35,7 +35,7 @@ export default function HeroSection({
             {/* Main Headline */}
             <h1 className="text-3xl sm:text-5xl lg:text-5xl font-black text-gray-900 tracking-tight leading-[1.18]">
               Accelerate Your Exam Preparation with{" "}
-              <span className="text-red-600 underline decoration-red-300 decoration-wavy decoration-2">
+              <span className="text-red-600">
                 Your Exams Test
               </span>
             </h1>
