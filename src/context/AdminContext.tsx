@@ -28,11 +28,8 @@ export type AdminNavSection =
   | "overview"
   | "exam-categories"
   | "mock-tests"
-  | "live-cbt"
   | "questions"
-  | "aspirants"
-  | "revenue"
-  | "settings";
+  | "aspirants";
 
 export interface AdminExamCategory {
   id: number;

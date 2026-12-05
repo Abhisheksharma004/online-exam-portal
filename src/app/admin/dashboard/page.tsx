@@ -4,31 +4,6 @@ import React, { useMemo, useState } from "react";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin } from "@/context/AdminContext";
 
-interface LiveSession {
-  id: string;
-  aspirantName: string;
-  rollNo: string;
-  testTitle: string;
-  timeLeft: string;
-  answeredCount: number;
-  totalQuestions: number;
-  ipLocation: string;
-  tabSwitches: number;
-  status: "Normal" | "Warning Flag";
-}
-
-interface QuestionItem {
-  id: string;
-  subject: string;
-  topic: string;
-  exam: string;
-  difficulty: "Easy" | "Moderate" | "Hard";
-  questionEn: string;
-  questionHi: string;
-  options: string[];
-  correctOption: number;
-}
-
 export default function AdminDashboardPage() {
   const {
     activeSection,
@@ -36,6 +11,12 @@ export default function AdminDashboardPage() {
     testsList,
     createMockTest,
     deleteMockTest,
+    examCategories,
+    uiQuestions,
+    totalDbStudents,
+    refreshMockTests,
+    refreshExamCategories,
+    refreshQuestions,
     studentEnrollments,
     totalEnrollmentRecords,
     enrollmentsLoading,
@@ -107,98 +88,6 @@ export default function AdminDashboardPage() {
     toast.success(msg);
   };
 
-  // Mock Live CBT Sessions
-  const [liveSessions, setLiveSessions] = useState<LiveSession[]>([
-    {
-      id: "SESS-901",
-      aspirantName: "Pooja Sharma",
-      rollNo: "202604812",
-      testTitle: "SSC CGL 2026 Tier-1 : Full Length Mock 01",
-      timeLeft: "34m 12s",
-      answeredCount: 58,
-      totalQuestions: 100,
-      ipLocation: "New Delhi, DL (Node-01)",
-      tabSwitches: 0,
-      status: "Normal",
-    },
-    {
-      id: "SESS-902",
-      aspirantName: "Sneha Patel",
-      rollNo: "202604925",
-      testTitle: "SSC CHSL 10+2 Tier-1 : Speed Drill Mock",
-      timeLeft: "18m 45s",
-      answeredCount: 76,
-      totalQuestions: 100,
-      ipLocation: "Ahmedabad, GJ (Node-02)",
-      tabSwitches: 0,
-      status: "Normal",
-    },
-    {
-      id: "SESS-903",
-      aspirantName: "Karan Johri",
-      rollNo: "202605118",
-      testTitle: "RRB NTPC CBT-1 : All India Mega Mock",
-      timeLeft: "52m 10s",
-      answeredCount: 39,
-      totalQuestions: 100,
-      ipLocation: "Lucknow, UP (Node-01)",
-      tabSwitches: 2,
-      status: "Warning Flag",
-    },
-  ]);
-
-  // Mock Question Bank
-  const [sampleQuestions] = useState<QuestionItem[]>([
-    {
-      id: "QB-QA-101",
-      subject: "Quantitative Aptitude",
-      topic: "Compound Interest & Simple Interest",
-      exam: "SSC CGL / RRB NTPC",
-      difficulty: "Moderate",
-      questionEn:
-        "The difference between simple interest and compound interest on a certain sum of money for 2 years at 10% per annum is ₹120. Find the principal sum.",
-      questionHi:
-        "किसी निश्चित धनराशि पर 10% वार्षिक ब्याज की दर से 2 वर्षों के साधारण ब्याज और चक्रवृद्धि ब्याज का अंतर ₹120 है। वह धनराशि ज्ञात कीजिए।",
-      options: ["₹10,000", "₹12,000", "₹14,400", "₹15,000"],
-      correctOption: 1,
-    },
-    {
-      id: "QB-RE-204",
-      subject: "Reasoning Ability",
-      topic: "Syllogism & Deductive Logic",
-      exam: "IBPS PO / SSC CGL",
-      difficulty: "Hard",
-      questionEn:
-        "Statements: All circles are triangles. Some triangles are rectangles. Conclusion: (I) Some circles are rectangles. (II) Some rectangles are triangles.",
-      questionHi:
-        "कथन: सभी वृत्त त्रिभुज हैं। कुछ त्रिभुज आयत हैं। निष्कर्ष: (I) कुछ वृत्त आयत हैं। (II) कुछ आयत त्रिभुज हैं।",
-      options: ["Only I follows", "Only II follows", "Both I and II follow", "Neither I nor II follows"],
-      correctOption: 1,
-    },
-    {
-      id: "QB-GA-318",
-      subject: "General Awareness",
-      topic: "Indian Polity & Constitution",
-      exam: "SSC / Railway / State PSC",
-      difficulty: "Easy",
-      questionEn:
-        "Under which Article of the Constitution of India can the President declare a Financial Emergency?",
-      questionHi:
-        "भारत के संविधान के किस अनुच्छेद के तहत राष्ट्रपति वित्तीय आपातकाल की घोषणा कर सकते हैं?",
-      options: ["Article 352", "Article 356", "Article 360", "Article 368"],
-      correctOption: 2,
-    },
-  ]);
-
-  // Mock Transactions
-  const [transactions] = useState([
-    { id: "TXN-88412", user: "Pooja Sharma", plan: "1-Year Ultimate Pass", amount: "₹999", status: "Success", time: "Today, 10:14 AM" },
-    { id: "TXN-88411", user: "Vikram S.", plan: "6-Month Pass", amount: "₹599", status: "Success", time: "Today, 09:30 AM" },
-    { id: "TXN-88410", user: "Sneha Patel", plan: "1-Year Ultimate Pass", amount: "₹999", status: "Success", time: "Yesterday, 07:45 PM" },
-    { id: "TXN-88409", user: "Rohan Das", plan: "3-Month Sprint Pass", amount: "₹349", status: "Success", time: "Yesterday, 04:12 PM" },
-    { id: "TXN-88408", user: "Meera Nair", plan: "1-Year Ultimate Pass", amount: "₹999", status: "Success", time: "Yesterday, 02:08 PM" },
-  ]);
-
   // Handlers
   const handleCreateMockTest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,13 +136,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleTerminateLiveSession = (sessId: string) => {
-    if (confirm("Terminate this candidate session and auto-submit current responses?")) {
-      setLiveSessions(liveSessions.filter((s) => s.id !== sessId));
-      showToast("Candidate test session auto-submitted.");
-    }
-  };
-
   // Filtered Tests
   const filteredTests = testsList.filter((t) => {
     const matchesCategory = selectedCategory === "ALL" || t.category === selectedCategory;
@@ -277,14 +159,21 @@ export default function AdminDashboardPage() {
                     Examination Command Dashboard
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Real-time mock test metrics, live candidate attempts, and question bank status.
+                    Live MySQL overview of exam categories, mock test series, saved questions, and aspirant enrollments.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 font-medium">Last synced: Just now</span>
+                  <span className="text-xs text-slate-500 font-medium">Synced with MySQL</span>
                   <button
                     type="button"
-                    onClick={() => showToast("Metrics refreshed from live CBT nodes.")}
+                    onClick={() => {
+                      void Promise.all([
+                        refreshMockTests(true),
+                        refreshExamCategories(true),
+                        refreshQuestions(true),
+                        refreshEnrollments(true),
+                      ]).then(() => showToast("All dashboard metrics refreshed from MySQL!"));
+                    }}
                     className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-600 transition cursor-pointer"
                     title="Refresh Live Data"
                   >
@@ -306,10 +195,11 @@ export default function AdminDashboardPage() {
                       </svg>
                     </span>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 mt-2">1,28,450</div>
-                  <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
-                    <span>&uarr; 14.2%</span>
-                    <span className="text-slate-400 font-medium">from last month</span>
+                  <div className="text-2xl font-black text-slate-900 mt-2">
+                    {totalDbStudents.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-emerald-600 font-bold mt-1">
+                    {studentEnrollments.length} enrolled in tests
                   </div>
                 </div>
 
@@ -323,175 +213,172 @@ export default function AdminDashboardPage() {
                     </span>
                   </div>
                   <div className="text-2xl font-black text-slate-900 mt-2">{testsList.length} Series</div>
-                  <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>100% Live &amp; Bilingual</span>
+                  <div className="text-[11px] text-emerald-600 font-bold mt-1">
+                    {examCategories.length} exam categories
                   </div>
                 </div>
 
                 <div className="bg-white rounded-lg p-4 sm:p-5 border border-slate-200 shadow-2xs hover:border-red-200 transition">
                   <div className="flex items-center justify-between text-slate-500 text-xs font-bold">
-                    <span>Today&apos;s Test Attempts</span>
+                    <span>Saved Questions</span>
                     <span className="p-1.5 rounded-md bg-red-50 text-red-600">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                     </span>
                   </div>
-                  <div className="text-2xl font-black text-slate-900 mt-2">12,840</div>
+                  <div className="text-2xl font-black text-slate-900 mt-2">
+                    {uiQuestions.length.toLocaleString()}
+                  </div>
                   <div className="text-[11px] text-slate-500 font-semibold mt-1">
-                    Peak: <span className="font-bold text-slate-800">842 attempts/hr</span>
+                    Bilingual EN / HI bank
                   </div>
                 </div>
 
                 <div className="bg-white rounded-lg p-4 sm:p-5 border border-slate-200 shadow-2xs hover:border-red-200 transition">
                   <div className="flex items-center justify-between text-slate-500 text-xs font-bold">
-                    <span>Pass Sales &amp; Revenue</span>
+                    <span>Active Enrollments</span>
                     <span className="p-1.5 rounded-md bg-red-50 text-red-600">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                       </svg>
                     </span>
                   </div>
-                  <div className="text-2xl font-black text-red-600 mt-2">₹8,42,600</div>
-                  <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
-                    <span>&uarr; 18.5%</span>
-                    <span className="text-slate-400 font-medium">7-day run rate</span>
+                  <div className="text-2xl font-black text-red-600 mt-2">
+                    {totalEnrollmentRecords.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-semibold mt-1">
+                    Across all mock series
                   </div>
                 </div>
               </div>
 
-              {/* Grid: Live CBT Node Status & Recent Activity (Well-balanced 8:4 ratio) */}
+              {/* Grid: Published Mock Tests & Quick Management Actions */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                {/* 8 Cols: Live Exam Monitoring Snapshot */}
+                {/* 8 Cols: Mock Test Series Snapshot */}
                 <div className="lg:col-span-8 bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div>
                       <h2 className="text-sm font-black text-slate-900">
-                        Live Exam Sessions in Progress
+                        Published Mock Test Series
                       </h2>
                       <p className="text-xs text-slate-500">
-                        Aspirants currently answering timed questions in real CBT simulation.
+                        Live mock tests configured in MySQL with saved question counts and attempts.
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setActiveSection("live-cbt")}
-                      className="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer"
+                      onClick={() => setActiveSection("mock-tests")}
+                      className="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer shrink-0"
                     >
-                      <span>View All ({liveSessions.length})</span>
+                      <span>Manage All ({testsList.length})</span>
                       <span>&rarr;</span>
                     </button>
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 uppercase font-bold text-[10px]">
-                        <tr>
-                          <th className="py-2.5 px-3">Candidate</th>
-                          <th className="py-2.5 px-3">Test Series</th>
-                          <th className="py-2.5 px-3">Time Left</th>
-                          <th className="py-2.5 px-3">Progress</th>
-                          <th className="py-2.5 px-3 text-right">Integrity</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {liveSessions.map((s) => (
-                          <tr key={s.id} className="hover:bg-slate-50/70 transition">
-                            <td className="py-3 px-3 font-bold text-slate-900">
-                              {s.aspirantName}
-                              <span className="block text-[10px] text-slate-400 font-mono">
-                                #{s.rollNo}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3 text-slate-700 max-w-[200px] truncate">
-                              {s.testTitle}
-                            </td>
-                            <td className="py-3 px-3 font-mono font-bold text-red-600">
-                              {s.timeLeft}
-                            </td>
-                            <td className="py-3 px-3">
-                              <span className="font-bold text-slate-900">
-                                {s.answeredCount}/{s.totalQuestions}
-                              </span>
-                              <div className="w-24 bg-slate-100 h-1.5 rounded-full mt-1.5 overflow-hidden">
-                                <div
-                                  className="bg-red-600 h-full rounded-full"
-                                  style={{
-                                    width: `${(s.answeredCount / s.totalQuestions) * 100}%`,
-                                  }}
-                                ></div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 text-right">
-                              {s.status === "Normal" ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  0 Flags
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                  2 Switches
-                                </span>
-                              )}
-                            </td>
+                  {testsList.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-md border border-dashed border-slate-200">
+                      No mock test series created yet. Go to Mock Tests Series to publish one.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-500 uppercase font-bold text-[10px]">
+                          <tr>
+                            <th className="py-2.5 px-3">Mock Test Title</th>
+                            <th className="py-2.5 px-3">Category</th>
+                            <th className="py-2.5 px-3">Saved Qs</th>
+                            <th className="py-2.5 px-3">Enrolled</th>
+                            <th className="py-2.5 px-3 text-right">Attempts</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {testsList.slice(0, 6).map((t) => (
+                            <tr key={t.id} className="hover:bg-slate-50/70 transition">
+                              <td className="py-3 px-3 font-bold text-slate-900 max-w-[220px] truncate">
+                                {t.title}
+                              </td>
+                              <td className="py-3 px-3">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                                  {t.category}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 font-bold text-slate-800">
+                                {t.savedQuestionsCount ?? 0} / {t.questions}
+                              </td>
+                              <td className="py-3 px-3 font-semibold text-red-600">
+                                {(t.enrolledCount ?? 0).toLocaleString()}
+                              </td>
+                              <td className="py-3 px-3 text-right font-bold text-slate-700">
+                                {t.participants.toLocaleString()}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
 
-                {/* 4 Cols: Platform Server Health & Diagnostics */}
+                {/* 4 Cols: Quick Admin Shortcuts */}
                 <div className="lg:col-span-4 bg-white rounded-lg p-5 border border-slate-200 shadow-2xs space-y-4">
                   <div className="pb-3 border-b border-slate-100">
                     <h2 className="text-sm font-black text-slate-900">
-                      CBT Cluster Nodes
+                      Quick Control Actions
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Real-time latency and anti-cheating services.
+                      Jump directly to active management modules.
                     </p>
                   </div>
 
                   <div className="space-y-2.5 text-xs">
-                    <div className="p-2.5 rounded-md bg-slate-50/80 border border-slate-200 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("exam-categories")}
+                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                    >
                       <div>
-                        <div className="font-bold text-slate-900">Primary Node (Mumbai-01)</div>
-                        <div className="text-[11px] text-slate-500">Active Sessions: 1,120</div>
+                        <div className="font-bold text-slate-900">Exam Categories</div>
+                        <div className="text-[11px] text-slate-500">{examCategories.length} active categories</div>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-black text-[10px] border border-emerald-200">
-                        12ms ONLINE
-                      </span>
-                    </div>
+                      <span className="text-red-600 font-black">&rarr;</span>
+                    </button>
 
-                    <div className="p-2.5 rounded-md bg-slate-50/80 border border-slate-200 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("mock-tests")}
+                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                    >
                       <div>
-                        <div className="font-bold text-slate-900">Secondary Node (Delhi-02)</div>
-                        <div className="text-[11px] text-slate-500">Active Sessions: 722</div>
+                        <div className="font-bold text-slate-900">Mock Tests Series</div>
+                        <div className="text-[11px] text-slate-500">{testsList.length} published tests</div>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-black text-[10px] border border-emerald-200">
-                        16ms ONLINE
-                      </span>
-                    </div>
+                      <span className="text-red-600 font-black">&rarr;</span>
+                    </button>
 
-                    <div className="p-2.5 rounded-md bg-slate-50/80 border border-slate-200 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("questions")}
+                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                    >
                       <div>
-                        <div className="font-bold text-slate-900">AIR Ranking Calculator</div>
-                        <div className="text-[11px] text-slate-500">Live Percentile Algorithm</div>
+                        <div className="font-bold text-slate-900">Question Bank</div>
+                        <div className="text-[11px] text-slate-500">{uiQuestions.length} bilingual questions</div>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-black text-[10px] border border-emerald-200">
-                        ACTIVE
-                      </span>
-                    </div>
+                      <span className="text-red-600 font-black">&rarr;</span>
+                    </button>
 
-                    <div className="p-2.5 rounded-md bg-slate-50/80 border border-slate-200 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("aspirants")}
+                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                    >
                       <div>
-                        <div className="font-bold text-slate-900">Tab-Switch Detector</div>
-                        <div className="text-[11px] text-slate-500">Anti-Cheating Sandbox</div>
+                        <div className="font-bold text-slate-900">Aspirants Directory</div>
+                        <div className="text-[11px] text-slate-500">{totalEnrollmentRecords} total enrollments</div>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-black text-[10px] border border-emerald-200">
-                        ACTIVE
-                      </span>
-                    </div>
+                      <span className="text-red-600 font-black">&rarr;</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -632,225 +519,6 @@ export default function AdminDashboardPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* =========================================================================
-              VIEW 3: LIVE CBT SESSIONS MONITOR
-          ========================================================================== */}
-          {activeSection === "live-cbt" && (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                    Real-Time CBT Exam Monitoring
-                  </h1>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Live candidate inspection, tab-switch anomaly detection, and session control.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-                  <span className="text-xs font-bold text-emerald-700">Live Socket Streaming</span>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-                <div className="p-3.5 border-b border-slate-100 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 uppercase">
-                    Active Candidates in Test Window ({liveSessions.length})
-                  </span>
-                  <span className="text-xs text-slate-400">Auto-refreshing every 5 seconds</span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
-                      <tr>
-                        <th className="py-3 px-4">Aspirant Name</th>
-                        <th className="py-3 px-4">Roll Number</th>
-                        <th className="py-3 px-4">Active Test Series</th>
-                        <th className="py-3 px-4">Time Left</th>
-                        <th className="py-3 px-4">Answered</th>
-                        <th className="py-3 px-4">IP &amp; Cluster</th>
-                        <th className="py-3 px-4">Tab Violations</th>
-                        <th className="py-3 px-4 text-right">Emergency Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {liveSessions.map((session) => (
-                        <tr key={session.id} className="hover:bg-red-50/20 transition">
-                          <td className="py-3 px-4 font-bold text-slate-900">
-                            {session.aspirantName}
-                          </td>
-                          <td className="py-3 px-4 font-mono font-medium text-slate-600">
-                            {session.rollNo}
-                          </td>
-                          <td className="py-3 px-4 text-slate-800 font-medium max-w-xs truncate">
-                            {session.testTitle}
-                          </td>
-                          <td className="py-3 px-4 font-mono font-black text-red-600">
-                            {session.timeLeft}
-                          </td>
-                          <td className="py-3 px-4 font-bold text-slate-900">
-                            {session.answeredCount} / {session.totalQuestions}
-                          </td>
-                          <td className="py-3 px-4 text-[11px] text-slate-500">
-                            {session.ipLocation}
-                          </td>
-                          <td className="py-3 px-4">
-                            {session.tabSwitches > 0 ? (
-                              <span className="px-2 py-0.5 rounded bg-red-100 text-red-700 font-black text-[10px] border border-red-200">
-                                {session.tabSwitches} Switches Warning
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
-                                Clean (0)
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleTerminateLiveSession(session.id)}
-                              className="px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-[11px] border border-red-200 transition cursor-pointer"
-                            >
-                              Auto-Submit
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* =========================================================================
-              VIEW 4: QUESTION BANK REPOSITORY
-          ========================================================================== */}
-          {activeSection === "questions" && (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                    Bilingual Question Bank Repository
-                  </h1>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    14,500+ NTA/TCS-pattern questions in English and Hindi with detailed step-by-step solutions.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => showToast("Opening Question Authoring Engine...")}
-                  className="px-3.5 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition cursor-pointer self-start sm:self-auto"
-                >
-                  + Add New Question
-                </button>
-              </div>
-
-              {/* Subject Breakdown Cards (rounded-lg) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs">
-                  <div className="text-xs font-bold text-slate-500">Quantitative Aptitude</div>
-                  <div className="text-2xl font-black text-slate-900 mt-1">4,200 Qs</div>
-                  <div className="text-[11px] text-red-600 font-semibold mt-1">Arithmetic &amp; Advanced</div>
-                </div>
-                <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs">
-                  <div className="text-xs font-bold text-slate-500">Reasoning Ability</div>
-                  <div className="text-2xl font-black text-slate-900 mt-1">3,850 Qs</div>
-                  <div className="text-[11px] text-red-600 font-semibold mt-1">Verbal &amp; Non-Verbal</div>
-                </div>
-                <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs">
-                  <div className="text-xs font-bold text-slate-500">General Awareness</div>
-                  <div className="text-2xl font-black text-slate-900 mt-1">4,100 Qs</div>
-                  <div className="text-[11px] text-red-600 font-semibold mt-1">Static GK &amp; Science</div>
-                </div>
-                <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs">
-                  <div className="text-xs font-bold text-slate-500">English Language</div>
-                  <div className="text-2xl font-black text-slate-900 mt-1">2,350 Qs</div>
-                  <div className="text-[11px] text-red-600 font-semibold mt-1">Grammar &amp; Comprehension</div>
-                </div>
-              </div>
-
-              {/* Sample Questions Card Preview */}
-              <div className="space-y-3.5">
-                <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                  Sample Repository Questions
-                </h3>
-                <div className="grid grid-cols-1 gap-3.5">
-                  {sampleQuestions.map((q, idx) => (
-                    <div
-                      key={q.id}
-                      className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs space-y-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-slate-400">
-                            #{idx + 1} &bull; {q.id}
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
-                            {q.subject}
-                          </span>
-                          <span className="text-[11px] text-slate-500 font-medium">
-                            {q.topic}
-                          </span>
-                        </div>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            q.difficulty === "Easy"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : q.difficulty === "Moderate"
-                              ? "bg-amber-50 text-amber-700"
-                              : "bg-red-50 text-red-700"
-                          }`}
-                        >
-                          {q.difficulty}
-                        </span>
-                      </div>
-
-                      {/* Question English */}
-                      <div>
-                        <span className="text-[10px] font-bold text-red-600 uppercase">English:</span>
-                        <p className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5">
-                          {q.questionEn}
-                        </p>
-                      </div>
-
-                      {/* Question Hindi */}
-                      <div>
-                        <span className="text-[10px] font-bold text-red-600 uppercase">हिंदी:</span>
-                        <p className="text-xs sm:text-sm font-medium text-slate-800 mt-0.5">
-                          {q.questionHi}
-                        </p>
-                      </div>
-
-                      {/* Options Grid */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1.5">
-                        {q.options.map((opt, oIdx) => (
-                          <div
-                            key={oIdx}
-                            className={`p-2 rounded-md text-xs font-medium border ${
-                              oIdx === q.correctOption
-                                ? "bg-emerald-50 border-emerald-300 text-emerald-800 font-bold"
-                                : "bg-slate-50 border-slate-200 text-slate-700"
-                            }`}
-                          >
-                            <span className="font-bold mr-1.5">({String.fromCharCode(65 + oIdx)})</span>
-                            <span>{opt}</span>
-                            {oIdx === q.correctOption && (
-                              <span className="ml-1 text-[10px] text-emerald-600 font-black">
-                                &check;
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </div>
             </div>
@@ -1011,184 +679,6 @@ export default function AdminDashboardPage() {
                       )}
                     </tbody>
                   </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* =========================================================================
-              VIEW 6: PASS & REVENUE ANALYTICS
-          ========================================================================== */}
-          {activeSection === "revenue" && (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                    Pass Subscriptions &amp; Revenue
-                  </h1>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Track Pro Pass upgrades, payment gateway settlements, and subscription growth.
-                  </p>
-                </div>
-                <div className="text-xs font-bold text-slate-500">Currency: INR (₹)</div>
-              </div>
-
-              {/* Pass Tier Breakdown Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs">
-                  <div className="text-xs font-bold text-slate-500 uppercase">1-Year Ultimate Pass</div>
-                  <div className="text-2xl font-black text-slate-900 mt-2">₹5,40,459</div>
-                  <div className="text-xs text-emerald-600 font-bold mt-1">541 active subscriptions</div>
-                </div>
-                <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs">
-                  <div className="text-xs font-bold text-slate-500 uppercase">6-Month Exam Pass</div>
-                  <div className="text-2xl font-black text-slate-900 mt-2">₹2,12,046</div>
-                  <div className="text-xs text-emerald-600 font-bold mt-1">354 active subscriptions</div>
-                </div>
-                <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs">
-                  <div className="text-xs font-bold text-slate-500 uppercase">3-Month Sprint Pass</div>
-                  <div className="text-2xl font-black text-slate-900 mt-2">₹90,095</div>
-                  <div className="text-xs text-emerald-600 font-bold mt-1">258 active subscriptions</div>
-                </div>
-              </div>
-
-              {/* Transactions Table */}
-              <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-                <div className="p-3.5 border-b border-slate-100 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 uppercase">
-                    Recent Pass Orders &amp; Payments
-                  </span>
-                  <span className="text-xs text-emerald-600 font-bold">100% Gateway Success</span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
-                      <tr>
-                        <th className="py-3 px-4">Transaction ID</th>
-                        <th className="py-3 px-4">Aspirant</th>
-                        <th className="py-3 px-4">Pass Tier</th>
-                        <th className="py-3 px-4">Amount Paid</th>
-                        <th className="py-3 px-4">Status</th>
-                        <th className="py-3 px-4 text-right">Timestamp</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {transactions.map((t) => (
-                        <tr key={t.id} className="hover:bg-slate-50/70 transition">
-                          <td className="py-3 px-4 font-mono font-bold text-slate-500">{t.id}</td>
-                          <td className="py-3 px-4 font-bold text-slate-900">{t.user}</td>
-                          <td className="py-3 px-4 font-medium text-slate-700">{t.plan}</td>
-                          <td className="py-3 px-4 font-black text-red-600">{t.amount}</td>
-                          <td className="py-3 px-4">
-                            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
-                              {t.status}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right text-slate-500">{t.time}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* =========================================================================
-              VIEW 7: CBT RULES & PLATFORM SETTINGS
-          ========================================================================== */}
-          {activeSection === "settings" && (
-            <div className="space-y-6">
-              <div>
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  CBT Simulator Engine Configuration
-                </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Adjust default exam timing rules, negative marking formulas, and anti-cheating protocols.
-                </p>
-              </div>
-
-              <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-2xs space-y-4 max-w-3xl">
-                <div className="space-y-3.5 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-800 mb-1">
-                      Official Portal Brand Name
-                    </label>
-                    <input
-                      type="text"
-                      defaultValue="Your Exams Test"
-                      className="w-full p-2.5 rounded-md border border-slate-200 font-medium focus:outline-none focus:border-red-500"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block font-bold text-slate-800 mb-1">
-                        Default SSC Negative Marking (Marks per wrong answer)
-                      </label>
-                      <input
-                        type="text"
-                        defaultValue="-0.50 (25% penalty)"
-                        className="w-full p-2.5 rounded-md border border-slate-200 font-medium focus:outline-none focus:border-red-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-800 mb-1">
-                        Default Railway Negative Marking
-                      </label>
-                      <input
-                        type="text"
-                        defaultValue="-0.33 (33.3% penalty)"
-                        className="w-full p-2.5 rounded-md border border-slate-200 font-medium focus:outline-none focus:border-red-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="pt-2 space-y-2.5">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        defaultChecked
-                        className="w-4 h-4 accent-red-600 rounded"
-                      />
-                      <span className="font-bold text-slate-800">
-                        Enable Full-Screen Anti-Cheating Lock in CBT Simulator
-                      </span>
-                    </label>
-
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        defaultChecked
-                        className="w-4 h-4 accent-red-600 rounded"
-                      />
-                      <span className="font-bold text-slate-800">
-                        Enforce Bilingual Question Palette (English &amp; Hindi)
-                      </span>
-                    </label>
-
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        defaultChecked
-                        className="w-4 h-4 accent-red-600 rounded"
-                      />
-                      <span className="font-bold text-slate-800">
-                        Instant All India Rank (AIR) calculation upon mock submission
-                      </span>
-                    </label>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => showToast("CBT Engine settings saved successfully!")}
-                      className="px-4 py-2 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold rounded-md transition shadow-2xs cursor-pointer"
-                    >
-                      Save Configuration
-                    </button>
-                  </div>
                 </div>
               </div>
             </div>

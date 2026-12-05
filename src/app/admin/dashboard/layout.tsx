@@ -4,12 +4,11 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import AdminHeader from "@/components/AdminHeader";
 import AdminSidebar from "@/components/AdminSidebar";
-import { AdminProvider, useAdmin } from "@/context/AdminContext";
+import { AdminProvider } from "@/context/AdminContext";
 import { toast } from "@/components/ToastProvider";
 
 function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { setActiveSection } = useAdmin();
 
   // Shared Admin Profile
   const [adminUser, setAdminUser] = useState({
@@ -107,7 +106,6 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
         isCollapsed={isCollapsed}
         setIsCollapsed={setIsCollapsed}
         onLogout={handleLogout}
-        onOpenSettings={() => setActiveSection("settings")}
       />
 
       {/* 2. Permanent Admin Body */}

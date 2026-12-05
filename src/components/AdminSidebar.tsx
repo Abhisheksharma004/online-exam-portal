@@ -27,10 +27,14 @@ export default function AdminSidebar({
     setActiveSection,
     totalTestsCount: contextCount,
     examCategories,
+    uiQuestions,
+    studentEnrollments,
   } = useAdmin();
   const currentSection = activeSection || contextSection;
   const testsCount = typeof totalTestsCount === "number" ? totalTestsCount : contextCount;
   const categoriesCount = examCategories.length;
+  const questionsCount = uiQuestions.length;
+  const aspirantsCount = studentEnrollments.length;
 
   const handleNavClick = (section: AdminNavSection) => {
     setIsSidebarOpen(false);
@@ -40,9 +44,15 @@ export default function AdminSidebar({
     setActiveSection(section);
   };
 
-  const navItems = [
+  const navItems: Array<{
+    id: AdminNavSection;
+    label: string;
+    icon: React.ReactNode;
+    badge: number | null;
+    tooltip: string;
+  }> = [
     {
-      id: "overview" as AdminNavSection,
+      id: "overview",
       label: "Dashboard Overview",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -58,7 +68,7 @@ export default function AdminSidebar({
       tooltip: "Dashboard Overview",
     },
     {
-      id: "exam-categories" as AdminNavSection,
+      id: "exam-categories",
       label: "Exam Categories",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -74,7 +84,7 @@ export default function AdminSidebar({
       tooltip: `Exam Categories (${categoriesCount})`,
     },
     {
-      id: "mock-tests" as AdminNavSection,
+      id: "mock-tests",
       label: "Mock Tests Series",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -90,23 +100,7 @@ export default function AdminSidebar({
       tooltip: `Mock Tests Series (${testsCount})`,
     },
     {
-      id: "live-cbt" as AdminNavSection,
-      label: "Live CBT Sessions",
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M13 10V3L4 14h7v7l9-11h-7z"
-          />
-        </svg>
-      ),
-      pulse: true,
-      tooltip: "Live CBT Sessions",
-    },
-    {
-      id: "questions" as AdminNavSection,
+      id: "questions",
       label: "Question Bank",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -118,11 +112,11 @@ export default function AdminSidebar({
           />
         </svg>
       ),
-      badge: null,
-      tooltip: "Question Bank (14,500+ Qs)",
+      badge: questionsCount,
+      tooltip: `Question Bank (${questionsCount} Qs)`,
     },
     {
-      id: "aspirants" as AdminNavSection,
+      id: "aspirants",
       label: "Aspirants Directory",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -134,46 +128,8 @@ export default function AdminSidebar({
           />
         </svg>
       ),
-      badge: null,
-      tooltip: "Aspirants Directory",
-    },
-    {
-      id: "revenue" as AdminNavSection,
-      label: "Pass & Revenue",
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      ),
-      badge: null,
-      tooltip: "Pass & Revenue Analytics",
-    },
-    {
-      id: "settings" as AdminNavSection,
-      label: "CBT Rules & Config",
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-          />
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-          />
-        </svg>
-      ),
-      badge: null,
-      tooltip: "CBT Rules & Config",
+      badge: aspirantsCount,
+      tooltip: `Aspirants Directory (${aspirantsCount})`,
     },
   ];
 
@@ -215,9 +171,6 @@ export default function AdminSidebar({
                   <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-2.5"}`}>
                     <div className="relative">
                       {item.icon}
-                      {isCollapsed && item.pulse && (
-                        <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                      )}
                       {isCollapsed && item.id === "mock-tests" && (
                         <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-600"></span>
                       )}
@@ -232,9 +185,6 @@ export default function AdminSidebar({
                     >
                       {item.badge}
                     </span>
-                  )}
-                  {!isCollapsed && item.pulse && (
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                   )}
                   {isCollapsed && (
                     <div className="absolute left-full ml-2.5 px-2 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
