@@ -9,6 +9,12 @@ interface MockTestCardProps {
 }
 
 export default function MockTestCard({ test, onStartTest }: MockTestCardProps) {
+  const hasReadyQuestions = (test.savedQuestionsCount ?? 0) > 0;
+  const displayQuestionsCount = hasReadyQuestions
+    ? test.savedQuestionsCount
+    : test.questions;
+  const formattedRating = Number(test.rating || 5).toFixed(1);
+
   return (
     <div className="bg-white rounded-lg border border-red-200 hover:border-red-500 shadow-sm hover:shadow-md hover:shadow-red-100/50 transition-all p-5 flex flex-col justify-between group">
       <div>
@@ -22,9 +28,13 @@ export default function MockTestCard({ test, onStartTest }: MockTestCardProps) {
               <svg className="w-3 h-3 text-amber-500 fill-amber-500" viewBox="0 0 20 20">
                 <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
               </svg>
-              <span>{test.rating}</span>
+              <span>{formattedRating}</span>
             </span>
-            {test.isFree ? (
+            {!hasReadyQuestions ? (
+              <span className="text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded">
+                COMING SOON
+              </span>
+            ) : test.isFree ? (
               <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded">
                 FREE
               </span>
@@ -45,7 +55,7 @@ export default function MockTestCard({ test, onStartTest }: MockTestCardProps) {
         <div className="grid grid-cols-3 gap-2 mt-4 text-center text-xs py-2.5 bg-gray-50 rounded-md border border-gray-100">
           <div>
             <span className="text-gray-400 block text-[10px]">Questions</span>
-            <span className="font-bold text-gray-800">{test.questions} Qs</span>
+            <span className="font-bold text-gray-800">{displayQuestionsCount} Qs</span>
           </div>
           <div className="border-x border-gray-200">
             <span className="text-gray-400 block text-[10px]">Duration</span>
@@ -78,22 +88,28 @@ export default function MockTestCard({ test, onStartTest }: MockTestCardProps) {
       <div className="mt-5 pt-4 border-t border-gray-100">
         <button
           onClick={() => onStartTest(test)}
-          className="w-full py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-md transition text-sm flex items-center justify-center gap-1.5 shadow-xs shadow-red-200 cursor-pointer"
+          className={`w-full py-2 font-bold rounded-md transition text-sm flex items-center justify-center gap-1.5 cursor-pointer ${
+            hasReadyQuestions
+              ? "bg-red-600 hover:bg-red-700 text-white shadow-xs shadow-red-200"
+              : "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
+          }`}
         >
-          <span>Start Test</span>
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M9 5l7 7-7 7"
-            />
-          </svg>
+          <span>{hasReadyQuestions ? "Start Test" : "Coming Soon"}</span>
+          {hasReadyQuestions && (
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          )}
         </button>
       </div>
     </div>

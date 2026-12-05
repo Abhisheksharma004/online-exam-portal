@@ -8,11 +8,13 @@ import { useRouter } from "next/navigation";
 interface NavbarProps {
   onStartFreeTestClick?: () => void;
   userName?: string | null;
+  targetExam?: string | null;
   onLogout?: () => void;
 }
 
 export default function Navbar({
   userName,
+  targetExam,
   onLogout,
 }: NavbarProps) {
   const router = useRouter();
@@ -202,22 +204,23 @@ export default function Navbar({
                         <div className="text-sm font-bold text-gray-900 truncate">
                           {userName}
                         </div>
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                          <span>Active Aspirant</span>
+                        <div className="text-[11px] font-semibold text-emerald-600">
+                          Active Aspirant
                         </div>
                       </div>
                     </div>
 
                     <div className="py-2.5 text-xs space-y-1.5 border-b border-gray-100">
-                      <div className="flex items-center justify-between text-gray-500 font-medium">
+                      <div className="flex items-center justify-between text-gray-500 font-medium gap-2">
                         <span>Target Exam:</span>
-                        <span className="font-bold text-gray-800">SSC &amp; Railway</span>
+                        <span className="font-bold text-gray-800 truncate max-w-[130px]">
+                          {targetExam || "All Competitive"}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between text-gray-500 font-medium">
-                        <span>Pass Status:</span>
-                        <span className="font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded text-[10px]">
-                          Free Starter
+                        <span>Account:</span>
+                        <span className="font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded text-[10px]">
+                          Verified
                         </span>
                       </div>
                     </div>
@@ -269,31 +272,24 @@ export default function Navbar({
             ) : (
               <Link
                 href="/login"
-                className="px-4 py-2 text-sm font-bold text-red-600 border border-red-600 rounded-md hover:bg-red-50 transition cursor-pointer"
+                className="px-4 py-2 text-sm font-bold text-white bg-red-600 rounded-md hover:bg-red-700 shadow-sm shadow-red-200 transition cursor-pointer flex items-center gap-1.5"
               >
-                Student Login
+                <span>Student Login</span>
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2.5}
+                    d="M13 7l5 5m0 0l-5 5m5-5H6"
+                  />
+                </svg>
               </Link>
             )}
-
-            <Link
-              href="/admin"
-              className="px-4 py-2 text-sm font-bold text-white bg-red-600 rounded-md hover:bg-red-700 shadow-sm shadow-red-200 transition cursor-pointer flex items-center gap-1.5"
-            >
-              <span>Admin Login</span>
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2.5}
-                  d="M13 7l5 5m0 0l-5 5m5-5H6"
-                />
-              </svg>
-            </Link>
           </div>
 
           {/* Mobile Menu Button */}
@@ -417,9 +413,12 @@ export default function Navbar({
               <Link
                 href="/login"
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-full py-2.5 text-center text-sm font-bold text-red-600 border border-red-600 rounded-lg hover:bg-red-50 block transition cursor-pointer"
+                className="w-full py-2.5 text-center text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
               >
-                Student Login Portal
+                <span>Student Login Portal</span>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                </svg>
               </Link>
             ) : (
               <div className="space-y-2">
@@ -457,17 +456,6 @@ export default function Navbar({
                 </Link>
               </div>
             )}
-
-            <Link
-              href="/admin"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full py-2.5 text-center text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
-            >
-              <span>Admin Management Console</span>
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-              </svg>
-            </Link>
           </div>
         </div>
       )}

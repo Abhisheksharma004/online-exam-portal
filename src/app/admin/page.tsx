@@ -9,10 +9,10 @@ import { toast } from "@/components/ToastProvider";
 export default function AdminLoginPage() {
   const router = useRouter();
 
-  // Form Fields - Preloaded with the requested admin credentials for convenience
-  const [adminEmail, setAdminEmail] = useState("jyotiinfotech.04@gmail.com");
-  const [password, setPassword] = useState("Admin@2022");
-  const [rememberSession, setRememberSession] = useState(true);
+  // Form Fields
+  const [adminEmail, setAdminEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [rememberSession, setRememberSession] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -59,6 +59,7 @@ export default function AdminLoginPage() {
         body: JSON.stringify({
           email: adminEmail.trim(),
           password,
+          remember: rememberSession,
         }),
       });
 
@@ -91,12 +92,6 @@ export default function AdminLoginPage() {
       );
       setIsLoading(false);
     }
-  };
-
-  const handleFillCredentials = () => {
-    setAdminEmail("jyotiinfotech.04@gmail.com");
-    setPassword("Admin@2022");
-    setErrorMessage("");
   };
 
   return (
@@ -236,27 +231,6 @@ export default function AdminLoginPage() {
             </p>
           </div>
 
-          {/* Quick-fill credentials badge */}
-          <div className="mb-5 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-            <div className="flex items-center justify-between text-slate-700 font-bold mb-1">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>Configured Credentials</span>
-              </span>
-              <button
-                type="button"
-                onClick={handleFillCredentials}
-                className="text-[11px] text-red-600 hover:text-red-700 underline font-bold cursor-pointer"
-              >
-                Auto Fill
-              </button>
-            </div>
-            <div className="text-[11px] text-slate-600 font-mono space-y-0.5">
-              <div>User Id: <strong className="text-slate-900">jyotiinfotech.04@gmail.com</strong></div>
-              <div>Password: <strong className="text-slate-900">Admin@2022</strong></div>
-            </div>
-          </div>
-
           {/* Error Banner */}
           {errorMessage && (
             <div className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-700 flex items-center gap-2">
@@ -289,25 +263,16 @@ export default function AdminLoginPage() {
                 required
                 value={adminEmail}
                 onChange={(e) => setAdminEmail(e.target.value)}
-                placeholder="jyotiinfotech.04@gmail.com"
+                placeholder="Enter your admin email"
                 className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition font-medium"
               />
             </div>
 
             {/* Password */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-bold text-gray-800 block">
-                  Password
-                </label>
-                <button
-                  type="button"
-                  onClick={() => alert("Your configured admin password is Admin@2022")}
-                  className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
-                >
-                  Forgot Password?
-                </button>
-              </div>
+              <label className="text-sm font-bold text-gray-800 block">
+                Password
+              </label>
               <div className="relative flex items-center">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -352,7 +317,7 @@ export default function AdminLoginPage() {
               </div>
             </div>
 
-            {/* Remember me */}
+            {/* Remember me & Forgot Password */}
             <div className="flex items-center justify-between pt-1 text-sm">
               <label className="flex items-center gap-2 cursor-pointer select-none text-gray-700 font-medium">
                 <input
@@ -363,6 +328,16 @@ export default function AdminLoginPage() {
                 />
                 <span className="text-xs">Remember Admin Session</span>
               </label>
+
+              <button
+                type="button"
+                onClick={() =>
+                  toast.info("Please contact the portal administrator to reset your password.")
+                }
+                className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+              >
+                Forgot Password?
+              </button>
             </div>
 
             {/* Primary Sign In Button */}

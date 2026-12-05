@@ -1,8 +1,24 @@
-import React from "react";
+"use client";
+
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 
-export default function Footer() {
+interface FooterProps {
+  onSelectExam?: (keyword: string) => void;
+}
+
+const POPULAR_EXAMS = [
+  { label: "SSC CGL & CHSL 2026", keyword: "SSC" },
+  { label: "RRB NTPC & Group D", keyword: "Railway" },
+  { label: "IBPS PO & Clerk", keyword: "Bank" },
+  { label: "CTET & State Teacher Eligibility", keyword: "Teach" },
+  { label: "State Police & Defense", keyword: "Defense" },
+];
+
+export default function Footer({ onSelectExam }: FooterProps) {
+  const [legalModal, setLegalModal] = useState<"privacy" | "terms" | null>(null);
+
   return (
     <footer className="bg-white border-t border-red-200 pt-12 pb-8 text-gray-600">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -70,31 +86,17 @@ export default function Footer() {
           <div>
             <h4 className="font-bold text-gray-900 text-sm mb-3">Popular Exams</h4>
             <ul className="space-y-2 text-xs">
-              <li>
-                <span className="hover:text-red-600 cursor-pointer">
-                  SSC CGL &amp; CHSL 2026
-                </span>
-              </li>
-              <li>
-                <span className="hover:text-red-600 cursor-pointer">
-                  RRB NTPC &amp; Group D
-                </span>
-              </li>
-              <li>
-                <span className="hover:text-red-600 cursor-pointer">
-                  IBPS PO &amp; Clerk
-                </span>
-              </li>
-              <li>
-                <span className="hover:text-red-600 cursor-pointer">
-                  CTET &amp; State Teacher Eligibility
-                </span>
-              </li>
-              <li>
-                <span className="hover:text-red-600 cursor-pointer">
-                  State Police &amp; Defense
-                </span>
-              </li>
+              {POPULAR_EXAMS.map((exam) => (
+                <li key={exam.keyword}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectExam?.(exam.keyword)}
+                    className="hover:text-red-600 cursor-pointer text-left transition"
+                  >
+                    {exam.label}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -119,15 +121,71 @@ export default function Footer() {
             © 2026 <strong>Your Exams Test</strong>. All Rights Reserved.
           </div>
           <div className="flex gap-4">
-            <a href="#" className="hover:text-red-600">
+            <button
+              type="button"
+              onClick={() => setLegalModal("privacy")}
+              className="hover:text-red-600 cursor-pointer"
+            >
               Privacy Policy
-            </a>
-            <a href="#" className="hover:text-red-600">
+            </button>
+            <button
+              type="button"
+              onClick={() => setLegalModal("terms")}
+              className="hover:text-red-600 cursor-pointer"
+            >
               Terms of Service
-            </a>
+            </button>
           </div>
         </div>
       </div>
+
+      {legalModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-lg w-full p-5 sm:p-6 border border-red-100 shadow-xl space-y-3 text-xs text-gray-600">
+            <div className="flex items-center justify-between pb-2.5 border-b border-gray-100">
+              <h3 className="text-base font-black text-gray-900">
+                {legalModal === "privacy" ? "Privacy Policy" : "Terms of Service"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLegalModal(null)}
+                className="text-gray-400 hover:text-red-600 font-bold text-lg cursor-pointer"
+                aria-label="Close modal"
+              >
+                &times;
+              </button>
+            </div>
+            {legalModal === "privacy" ? (
+              <div className="space-y-2 leading-relaxed">
+                <p>
+                  Your Exams Test collects only the registration details (name, email, phone, and target exam) required to manage your student profile, test enrollments, and All India Rank scorecards.
+                </p>
+                <p>
+                  Passwords are securely hashed before storage, and your exam attempt records are accessible only through your authenticated student session.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2 leading-relaxed">
+                <p>
+                  All mock test papers, bilingual questions, and solutions on Your Exams Test are provided for competitive examination practice and self-evaluation.
+                </p>
+                <p>
+                  Unfair automated scraping, multiple impersonated test submissions, or unauthorized redistribution of question banks is prohibited.
+                </p>
+              </div>
+            )}
+            <div className="pt-2 flex justify-end border-t border-gray-100">
+              <button
+                type="button"
+                onClick={() => setLegalModal(null)}
+                className="px-4 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </footer>
   );
 }

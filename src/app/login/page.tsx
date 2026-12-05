@@ -491,7 +491,7 @@ export default function LoginPage() {
                 {isLoading ? (
                   <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                 ) : (
-                  <span>Sign In with Email</span>
+                  <span>Sign In</span>
                 )}
               </button>
 
@@ -691,13 +691,9 @@ export default function LoginPage() {
 
         {/* Form Bottom Copyright & Nav */}
         <div className="text-center text-xs text-gray-400 mt-8 pt-4 space-y-2">
-          <div className="flex items-center justify-center gap-4">
+          <div className="flex items-center justify-center">
             <Link href="/" className="font-bold text-gray-500 hover:text-red-600 transition flex items-center gap-1">
               <span>← Back to Home</span>
-            </Link>
-            <span>•</span>
-            <Link href="/admin" className="font-bold text-gray-500 hover:text-red-600 transition">
-              Admin Login Portal →
             </Link>
           </div>
           <div>© 2026 Your Exams Test. All rights reserved.</div>

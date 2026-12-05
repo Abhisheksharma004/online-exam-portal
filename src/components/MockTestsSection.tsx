@@ -9,6 +9,7 @@ interface MockTestsSectionProps {
   categories: ExamCategory[];
   selectedCategory: string;
   searchQuery: string;
+  loading?: boolean;
   onSelectCategory: (cat: string) => void;
   onResetFilters: () => void;
   onStartTest: (test: MockTest) => void;
@@ -19,6 +20,7 @@ export default function MockTestsSection({
   categories,
   selectedCategory,
   searchQuery,
+  loading = false,
   onSelectCategory,
   onResetFilters,
   onStartTest,
@@ -64,14 +66,31 @@ export default function MockTestsSection({
         </div>
 
         {/* Test Cards Grid */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {tests.map((test) => (
-            <MockTestCard key={test.id} test={test} onStartTest={onStartTest} />
-          ))}
-        </div>
-
-        {tests.length === 0 && (
-          <div className="text-center py-16 bg-white rounded-lg border border-red-200">
+        {loading && tests.length === 0 ? (
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="bg-white rounded-lg border border-red-100 p-5 space-y-4 animate-pulse"
+              >
+                <div className="flex justify-between">
+                  <div className="h-5 w-20 bg-red-100 rounded" />
+                  <div className="h-5 w-16 bg-red-100 rounded" />
+                </div>
+                <div className="h-6 w-3/4 bg-slate-200 rounded" />
+                <div className="h-14 w-full bg-slate-100 rounded-md" />
+                <div className="h-9 w-full bg-red-100 rounded-md" />
+              </div>
+            ))}
+          </div>
+        ) : tests.length > 0 ? (
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {tests.map((test) => (
+              <MockTestCard key={test.id} test={test} onStartTest={onStartTest} />
+            ))}
+          </div>
+        ) : (
+          <div className="mt-8 text-center py-16 bg-white rounded-lg border border-red-200">
             <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-2">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />

@@ -67,10 +67,23 @@ export default function HeroSection({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && onSearchSubmit()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") onSearchSubmit();
+                    if (e.key === "Escape") setSearchQuery("");
+                  }}
                   placeholder="Search exam or mock test (e.g., SSC CGL, RRB NTPC...)"
-                  className="w-full text-sm bg-transparent outline-none placeholder:text-gray-400 text-gray-900 font-medium"
+                  className="w-full text-sm bg-transparent outline-none placeholder:text-gray-400 text-gray-900 font-medium pr-2"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear exam search"
+                    className="text-gray-400 hover:text-gray-700 text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer shrink-0"
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
               <button
                 onClick={onSearchSubmit}
@@ -153,9 +166,15 @@ export default function HeroSection({
                     Today&apos;s Featured Test
                   </span>
                 </div>
-                <span className="text-xs font-bold bg-red-50 text-red-700 px-2 py-0.5 rounded border border-red-200">
-                  100% FREE
-                </span>
+                {featuredTest ? (
+                  <span className="text-xs font-bold bg-red-50 text-red-700 px-2 py-0.5 rounded border border-red-200">
+                    {featuredTest.isFree ? "100% FREE" : "FEATURED"}
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold bg-red-50 text-red-700 px-2 py-0.5 rounded border border-red-200">
+                    LIVE PORTAL
+                  </span>
+                )}
               </div>
 
               {featuredTest ? (
@@ -168,7 +187,10 @@ export default function HeroSection({
                     <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
                       <span className="text-gray-500 block">Total Questions</span>
                       <span className="text-sm font-black text-gray-900">
-                        {featuredTest.questions} Multiple Choice Qs
+                        {(featuredTest.savedQuestionsCount ?? 0) > 0
+                          ? featuredTest.savedQuestionsCount
+                          : featuredTest.questions}{" "}
+                        Multiple Choice Qs
                       </span>
                     </div>
                     <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
@@ -185,9 +207,8 @@ export default function HeroSection({
                     </div>
                     <div className="bg-red-50/70 p-2.5 rounded-md border border-red-100">
                       <span className="text-gray-500 block">Exam Category</span>
-                      <span className="text-sm font-black text-red-600 flex items-center gap-1.5 mt-0.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-                        <span>{featuredTest.category}</span>
+                      <span className="text-sm font-black text-red-600 block mt-0.5">
+                        {featuredTest.category}
                       </span>
                     </div>
                   </div>
@@ -230,7 +251,7 @@ export default function HeroSection({
                   </button>
 
                   <p className="text-[11px] text-center text-gray-500">
-                    No credit card required. Start practicing in one click.
+                    Instant scorecard, bilingual solutions &amp; All India Rank included.
                   </p>
                 </div>
               ) : (

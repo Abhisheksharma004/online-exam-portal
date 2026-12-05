@@ -6,7 +6,8 @@ import mysql from "mysql2/promise";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email, password } = body;
+    const { email, password, remember } = body;
+    const rememberSession = remember === true;
 
     if (!email || typeof email !== "string" || !email.trim()) {
       return NextResponse.json(
@@ -73,14 +74,14 @@ export async function POST(request: NextRequest) {
     };
     const sessionToken = Buffer.from(JSON.stringify(tokenPayload)).toString("base64url");
 
-    // 5. Set HTTP-Only Cookie
+    // 5. Set HTTP-Only Cookie (7-day persistent if remembered, otherwise session cookie)
     const cookieStore = await cookies();
     cookieStore.set("yet_admin_session", sessionToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
+      ...(rememberSession ? { maxAge: 60 * 60 * 24 * 7 } : {}),
     });
 
     return NextResponse.json({

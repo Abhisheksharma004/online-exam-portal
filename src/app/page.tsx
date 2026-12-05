@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "@/components/ToastProvider";
 import TopAlertBar from "@/components/TopAlertBar";
 import Navbar from "@/components/Navbar";
 import HeroSection from "@/components/HeroSection";
@@ -16,6 +17,13 @@ import CtaBanner from "@/components/CtaBanner";
 import Footer from "@/components/Footer";
 import { ExamCategory, MockTest } from "@/types/exam";
 
+interface PortalStats {
+  categoriesCount: number;
+  testsCount: number;
+  questionsCount: number;
+  studentsCount: number;
+}
+
 const subscribeStorage = (callback: () => void) => {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
@@ -24,6 +32,14 @@ const subscribeStorage = (callback: () => void) => {
 const getStudentSnapshot = () => {
   try {
     return localStorage.getItem("yet_student_name");
+  } catch {
+    return null;
+  }
+};
+
+const getStudentTargetSnapshot = () => {
+  try {
+    return localStorage.getItem("yet_student_target");
   } catch {
     return null;
   }
@@ -38,6 +54,12 @@ export default function HomePage() {
   const [loggedOut, setLoggedOut] = useState(false);
   const [dbCategories, setDbCategories] = useState<ExamCategory[]>([]);
   const [liveTests, setLiveTests] = useState<MockTest[]>([]);
+  const [portalStats, setPortalStats] = useState<PortalStats>({
+    categoriesCount: 0,
+    testsCount: 0,
+    questionsCount: 0,
+    studentsCount: 0,
+  });
   const [categoriesLoading, setCategoriesLoading] = useState(true);
 
   const loadPublicCatalog = useCallback(async () => {
@@ -53,6 +75,14 @@ export default function HomePage() {
       const testsData = await testsRes.json();
       if (testsRes.ok && testsData.success && Array.isArray(testsData.tests)) {
         setLiveTests(testsData.tests);
+        if (testsData.stats) {
+          setPortalStats({
+            categoriesCount: Number(testsData.stats.categoriesCount) || 0,
+            testsCount: Number(testsData.stats.testsCount) || testsData.tests.length,
+            questionsCount: Number(testsData.stats.questionsCount) || 0,
+            studentsCount: Number(testsData.stats.studentsCount) || 0,
+          });
+        }
       }
     } catch {
       // keep existing state on transient error
@@ -87,15 +117,22 @@ export default function HomePage() {
   ];
 
   const storedUser = useSyncExternalStore(subscribeStorage, getStudentSnapshot, getServerSnapshot);
+  const storedTarget = useSyncExternalStore(subscribeStorage, getStudentTargetSnapshot, getServerSnapshot);
   const loggedInUser = loggedOut ? null : storedUser;
+  const loggedInTarget = loggedOut ? null : storedTarget;
 
   const handleLogout = () => {
     try {
       localStorage.removeItem("yet_student_name");
+      localStorage.removeItem("yet_student_target");
+      localStorage.removeItem("yet_student_email");
+      localStorage.removeItem("yet_student_phone");
     } catch {
       // safe fallback
     }
+    void fetch("/api/student/logout", { method: "POST" }).catch(() => undefined);
     setLoggedOut(true);
+    toast.success("Logged out successfully.");
   };
 
   // Scroll to tests section with header offset
@@ -112,36 +149,75 @@ export default function HomePage() {
     }
   };
 
-  // Protect test access: requires login
+  // Launch test directly for signed-in student, or route to login
   const handleStartTest = (test?: MockTest) => {
     if (!loggedInUser) {
-      alert("Please login first to start your mock test.");
+      toast.info("Please sign in to attempt this mock test.");
       router.push("/login");
       return;
     }
 
-    alert(`Welcome ${loggedInUser}! Your test "${test?.title || "Mock Test"}" will start shortly.`);
+    if (test && (test.savedQuestionsCount ?? 0) > 0) {
+      router.push(`/login/dashboard/exam/${test.dbId ?? test.id}`);
+      return;
+    }
+
+    if (test) {
+      toast.info(`"${test.title}" questions are being finalized. Opening your dashboard.`);
+    }
+    router.push("/login/dashboard");
   };
 
-  // Filtered Tests (Live from MySQL Database)
+  const featuredTest =
+    liveTests.find((t) => t.isFree && (t.savedQuestionsCount ?? 0) > 0) ||
+    liveTests.find((t) => (t.savedQuestionsCount ?? 0) > 0) ||
+    liveTests[0];
+
+  // Filtered Tests
   const filteredTests = liveTests.filter((test) => {
     const matchesCat =
-      selectedCategory === "ALL" || test.category === selectedCategory;
+      selectedCategory === "ALL" ||
+      test.category.trim().toLowerCase() === selectedCategory.trim().toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
-      test.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      test.examName.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      test.title.toLowerCase().includes(q) ||
+      test.examName.toLowerCase().includes(q) ||
+      test.category.toLowerCase().includes(q) ||
+      (test.sections || []).some((sec) => sec.name.toLowerCase().includes(q));
     return matchesCat && matchesQuery;
   });
+
+  const handlePopularExamClick = (keyword: string) => {
+    const matchingCategory = dbCategories.find(
+      (cat) =>
+        cat.id.toLowerCase().includes(keyword.toLowerCase()) ||
+        cat.name.toLowerCase().includes(keyword.toLowerCase())
+    );
+    if (matchingCategory) {
+      setSelectedCategory(matchingCategory.id);
+      setSearchQuery("");
+    } else {
+      setSelectedCategory("ALL");
+      setSearchQuery(keyword);
+    }
+    scrollToTests();
+  };
 
   return (
     <div className="min-h-screen bg-white text-gray-900 flex flex-col font-sans selection:bg-red-100 selection:text-red-700">
       {/* 1. Top Alert Notification Bar */}
-      <TopAlertBar onQuickAction={() => handleStartTest(liveTests[0])} />
+      <TopAlertBar
+        onQuickAction={() => handleStartTest(featuredTest)}
+        featuredTest={featuredTest}
+        testsCount={liveTests.length}
+      />
 
       {/* 2. Navigation Header */}
       <Navbar
         onStartFreeTestClick={() => handleStartTest()}
         userName={loggedInUser}
+        targetExam={loggedInTarget}
         onLogout={handleLogout}
       />
 
@@ -152,13 +228,19 @@ export default function HomePage() {
         onSearchSubmit={scrollToTests}
         onExploreTestsClick={scrollToTests}
         onStartFeaturedTest={(test) => handleStartTest(test)}
-        featuredTest={liveTests[0]}
+        featuredTest={featuredTest}
       />
 
       {/* 4. Stats Counter Bar */}
-      <StatsBar />
+      <StatsBar
+        categoriesCount={portalStats.categoriesCount || dbCategories.length}
+        testsCount={portalStats.testsCount || liveTests.length}
+        questionsCount={portalStats.questionsCount}
+        studentsCount={portalStats.studentsCount}
+        loading={categoriesLoading}
+      />
 
-      {/* 5. Exam Categories Filter (Live from MySQL Database) */}
+      {/* 5. Exam Categories Filter */}
       <CategoryFilter
         categories={publicCategories}
         selectedCategory={selectedCategory}
@@ -175,6 +257,7 @@ export default function HomePage() {
         categories={publicCategories}
         selectedCategory={selectedCategory}
         searchQuery={searchQuery}
+        loading={categoriesLoading}
         onSelectCategory={setSelectedCategory}
         onResetFilters={() => {
           setSelectedCategory("ALL");
@@ -184,7 +267,7 @@ export default function HomePage() {
       />
 
       {/* 7. Interactive Live CBT Demo */}
-      <LiveCbtDemo onOpenFullTest={() => handleStartTest(liveTests[0])} />
+      <LiveCbtDemo onOpenFullTest={() => handleStartTest(featuredTest)} />
 
       {/* 8. Features (Why Choose Us) */}
       <FeaturesSection />
@@ -195,14 +278,14 @@ export default function HomePage() {
       {/* 10. FAQs */}
       <FaqSection />
 
-      {/* 12. Bottom CTA Banner */}
+      {/* 11. Bottom CTA Banner */}
       <CtaBanner
-        onStartFreeClick={() => handleStartTest()}
-        onLoginClick={() => router.push("/login")}
+        onStartFreeClick={() => handleStartTest(featuredTest)}
+        onLoginClick={() => router.push(loggedInUser ? "/login/dashboard" : "/login")}
       />
 
-      {/* 13. Footer */}
-      <Footer />
+      {/* 12. Footer */}
+      <Footer onSelectExam={handlePopularExamClick} />
     </div>
   );
 }

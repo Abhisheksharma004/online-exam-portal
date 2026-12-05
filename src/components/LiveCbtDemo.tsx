@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 
 interface LiveCbtDemoProps {
@@ -11,6 +11,18 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [showExplanation, setShowExplanation] = useState(false);
   const [paletteStatus, setPaletteStatus] = useState<string>("Not Answered");
+  const [secondsLeft, setSecondsLeft] = useState(58 * 60 + 42);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 58 * 60 + 42));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const formattedTime = `${Math.floor(secondsLeft / 60)
+    .toString()
+    .padStart(2, "0")}:${(secondsLeft % 60).toString().padStart(2, "0")}`;
 
   const sampleQuestion = {
     question:
@@ -83,7 +95,7 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
                 <svg className="w-4 h-4 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <span>Time Left: 58:42</span>
+                <span>Time Left: {formattedTime}</span>
               </div>
             </div>
           </div>
@@ -272,7 +284,7 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
                     >
                       01
                     </button>
-                    {Array.from({ length: 19 }, (_, i) => (
+                    {Array.from({ length: 24 }, (_, i) => (
                       <button
                         key={i + 2}
                         onClick={onOpenFullTest}
@@ -290,7 +302,7 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
                   onClick={onOpenFullTest}
                   className="w-full py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-md shadow-xs transition cursor-pointer"
                 >
-                  Open Full 100 Qs Mock Test &rarr;
+                  Open Live Mock Test &rarr;
                 </button>
               </div>
             </div>
