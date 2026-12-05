@@ -5,11 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ToastProvider";
+import EmailOtpResetForm from "@/components/EmailOtpResetForm";
 
 export default function AdminLoginPage() {
   const router = useRouter();
 
   // Form Fields
+  const [authMode, setAuthMode] = useState<"signin" | "forgot">("signin");
+  const [forgotStep, setForgotStep] = useState<"email" | "otp" | "reset">("email");
+  const [forgotTargetEmail, setForgotTargetEmail] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberSession, setRememberSession] = useState(false);
@@ -224,10 +228,16 @@ export default function AdminLoginPage() {
           {/* Header */}
           <div className="mb-6">
             <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
-              Admin Login
+              {authMode === "signin" ? "Admin Login" : "Reset Admin Password"}
             </h1>
             <p className="text-sm text-gray-500 mt-1.5">
-              Enter your verified admin credentials to access the console
+              {authMode === "signin"
+                ? "Enter your verified admin credentials to access the console"
+                : forgotStep === "email"
+                  ? "Enter your registered admin email to receive a 7-digit verification OTP"
+                  : forgotStep === "otp"
+                    ? `Enter the 7-digit OTP sent to ${forgotTargetEmail}`
+                    : "Create a strong new password for your admin account"}
             </p>
           </div>
 
@@ -252,6 +262,7 @@ export default function AdminLoginPage() {
           )}
 
           {/* Admin Form */}
+          {authMode === "signin" ? (
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Admin Email */}
             <div className="space-y-1.5">
@@ -331,9 +342,13 @@ export default function AdminLoginPage() {
 
               <button
                 type="button"
-                onClick={() =>
-                  toast.info("Please contact the portal administrator to reset your password.")
-                }
+                onClick={() => {
+                  setErrorMessage("");
+                  setSuccessMessage("");
+                  setForgotStep("email");
+                  setForgotTargetEmail(adminEmail.trim());
+                  setAuthMode("forgot");
+                }}
                 className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
               >
                 Forgot Password?
@@ -358,6 +373,23 @@ export default function AdminLoginPage() {
               )}
             </button>
           </form>
+          ) : (
+            <EmailOtpResetForm
+              apiPrefix="/api/admin"
+              initialEmail={adminEmail.trim()}
+              onStepChange={(step, currEmail) => {
+                setForgotStep(step);
+                if (currEmail) setForgotTargetEmail(currEmail);
+              }}
+              onBackToSignIn={() => setAuthMode("signin")}
+              onResetSuccess={(resetEmail) => {
+                setAdminEmail(resetEmail);
+                setPassword("");
+                setForgotStep("email");
+                setAuthMode("signin");
+              }}
+            />
+          )}
         </div>
 
         {/* Form Bottom Link */}
