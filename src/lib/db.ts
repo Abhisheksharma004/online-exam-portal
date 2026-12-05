@@ -22,6 +22,7 @@ declare global {
   var _mysqlRatingsInitialized: boolean | undefined;
   var _mysqlBookmarksInitialized: boolean | undefined;
   var _mysqlPasswordResetsInitialized: boolean | undefined;
+  var _mysqlAdminPasswordResetsInitialized: boolean | undefined;
 }
 
 const OTP_SECRET = process.env.OTP_SECRET || process.env.MYSQL_PASSWORD || "yet_student_otp_hmac_key";
@@ -184,16 +185,12 @@ export async function initDb(): Promise<void> {
       "INSERT INTO admin_users (email, password_hash, name, role) VALUES (?, ?, ?, 'super_admin')",
       [defaultEmail, passwordHash, defaultName]
     );
-  } else {
-    // Verify existing password; if mismatched, update it to the requested Admin@2022
-    const currentHash = rows[0].password_hash;
-    if (!verifyPassword(defaultPassword, currentHash)) {
-      const updatedHash = hashPassword(defaultPassword);
-      await pool.query(
-        "UPDATE admin_users SET password_hash = ?, name = ? WHERE email = ?",
-        [updatedHash, defaultName, defaultEmail]
-      );
-    }
+  } else if (!rows[0].password_hash) {
+    const updatedHash = hashPassword(defaultPassword);
+    await pool.query(
+      "UPDATE admin_users SET password_hash = ?, name = ? WHERE email = ?",
+      [updatedHash, defaultName, defaultEmail]
+    );
   }
 
   global._mysqlDbInitialized = true;
@@ -476,4 +473,34 @@ export async function ensurePasswordResetsTable(): Promise<void> {
   `);
 
   global._mysqlPasswordResetsInitialized = true;
+}
+
+/**
+ * Ensures admin_password_resets table exists across hot reloads.
+ */
+export async function ensureAdminPasswordResetsTable(): Promise<void> {
+  if (global._mysqlAdminPasswordResetsInitialized) return;
+
+  await initDb();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_password_resets (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      admin_id INT NOT NULL,
+      email VARCHAR(191) NOT NULL,
+      otp_hash VARCHAR(255) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      attempts INT NOT NULL DEFAULT 0,
+      used_at DATETIME DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_admin_reset_email (email),
+      INDEX idx_admin_reset_id (admin_id),
+      CONSTRAINT fk_admin_reset_user
+        FOREIGN KEY (admin_id) REFERENCES admin_users(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlAdminPasswordResetsInitialized = true;
 }

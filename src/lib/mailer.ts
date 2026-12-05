@@ -6,13 +6,13 @@ export interface SendOtpEmailResult {
   mode: "resend" | "smtp" | "preview";
 }
 
-function buildOtpEmailContent(studentName: string, otp: string) {
-  const safeName = studentName || "Aspirant";
+function buildOtpEmailContent(userName: string, otp: string, portalLabel = "student account") {
+  const safeName = userName || "User";
   const subject = `${otp} is your password reset OTP - Your Exams Test`;
   const text = [
     `Hello ${safeName},`,
     "",
-    `Your 7-digit One-Time Password (OTP) to reset your Your Exams Test student account password is: ${otp}`,
+    `Your 7-digit One-Time Password (OTP) to reset your Your Exams Test ${portalLabel} password is: ${otp}`,
     "",
     "This code is valid for 10 minutes. Do not share this OTP with anyone.",
     "",
@@ -23,11 +23,11 @@ function buildOtpEmailContent(studentName: string, otp: string) {
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #fecaca; border-radius: 10px; overflow: hidden; background: #ffffff;">
       <div style="background: #dc2626; color: #ffffff; padding: 18px 24px;">
         <h2 style="margin: 0; font-size: 18px; font-weight: 800; letter-spacing: 0.3px;">YOUR EXAMS TEST</h2>
-        <p style="margin: 4px 0 0; font-size: 12px; opacity: 0.9;">Password Reset Verification</p>
+        <p style="margin: 4px 0 0; font-size: 12px; opacity: 0.9;">Password Reset Verification (${portalLabel})</p>
       </div>
       <div style="padding: 24px; color: #1f2937; font-size: 14px; line-height: 1.6;">
         <p style="margin: 0 0 12px;">Hello <strong>${safeName}</strong>,</p>
-        <p style="margin: 0 0 16px;">Use the 7-digit OTP below to reset your student portal password:</p>
+        <p style="margin: 0 0 16px;">Use the 7-digit OTP below to reset your ${portalLabel} password:</p>
         <div style="background: #fef2f2; border: 1px dashed #dc2626; border-radius: 8px; padding: 16px; text-align: center; margin: 16px 0;">
           <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 28px; font-weight: 900; letter-spacing: 6px; color: #dc2626;">${otp}</span>
         </div>
@@ -187,10 +187,11 @@ export function isEmailDeliveryConfigured(): boolean {
  */
 export async function sendPasswordResetOtpEmail(
   toEmail: string,
-  studentName: string,
-  otp: string
+  userName: string,
+  otp: string,
+  portalLabel = "student account"
 ): Promise<SendOtpEmailResult> {
-  const { subject, text, html } = buildOtpEmailContent(studentName, otp);
+  const { subject, text, html } = buildOtpEmailContent(userName, otp, portalLabel);
 
   if (process.env.RESEND_API_KEY) {
     const fromAddress = process.env.MAIL_FROM || process.env.SMTP_FROM || "onboarding@resend.dev";
