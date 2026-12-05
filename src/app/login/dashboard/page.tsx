@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ExamCategory, MockTest } from "@/types/exam";
 import { toast } from "@/components/ToastProvider";
-import { downloadAnswerKeyPdf } from "@/lib/answerKeyPdf";
+import { downloadAnswerKeyPdf, downloadScorecardPdf } from "@/lib/answerKeyPdf";
 
 type StudentNavSection =
   | "overview"
@@ -88,6 +88,31 @@ export default function StudentDashboardPage() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isDownloadingScorecardPdf, setIsDownloadingScorecardPdf] = useState(false);
+  const [scorecardModalTab, setScorecardModalTab] = useState<"scorecard" | "leaderboard">("scorecard");
+  const [leaderboardEntries, setLeaderboardEntries] = useState<
+    Array<{
+      rank: number;
+      attemptId: string;
+      studentName: string;
+      score: number;
+      totalMarks: number;
+      accuracy: number;
+      timeSpentMinutes: number;
+      isCurrentStudent: boolean;
+    }>
+  >([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [recentSearch, setRecentSearch] = useState("");
+  const [showAllRecentAttempts, setShowAllRecentAttempts] = useState(false);
+  const [unenrollingTestKey, setUnenrollingTestKey] = useState<string | null>(null);
+  const [savedDraftKeys, setSavedDraftKeys] = useState<string[]>([]);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [inProgressDraftTest, setInProgressDraftTest] = useState<MockTest | null>(null);
   const [profileForm, setProfileForm] = useState({
     highestQualification: "Bachelor's Degree (Graduation)",
@@ -172,31 +197,37 @@ export default function StudentDashboardPage() {
     };
   }, []);
 
-  // Detect any in-progress exam draft saved in sessionStorage
+  // Detect any in-progress exam drafts saved in sessionStorage
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
         if (typeof window === "undefined" || liveMockTests.length === 0) {
           setInProgressDraftTest(null);
+          setSavedDraftKeys([]);
           return;
         }
         let foundTest: MockTest | null = null;
+        const foundKeys: string[] = [];
         for (let i = 0; i < sessionStorage.length; i++) {
           const key = sessionStorage.key(i);
           if (!key || !key.startsWith("yet_exam_draft_")) continue;
           const draftId = key.replace("yet_exam_draft_", "");
-          const match = liveMockTests.find(
-            (t) =>
-              (t.savedQuestionsCount || 0) > 0 &&
-              (String(t.dbId ?? "") === draftId || String(t.id) === draftId)
-          );
-          if (match) {
-            foundTest = match;
-            break;
+          foundKeys.push(draftId);
+          if (!foundTest) {
+            const match = liveMockTests.find(
+              (t) =>
+                (t.savedQuestionsCount || 0) > 0 &&
+                (String(t.dbId ?? "") === draftId || String(t.id) === draftId)
+            );
+            if (match) {
+              foundTest = match;
+            }
           }
         }
+        setSavedDraftKeys(foundKeys);
         setInProgressDraftTest(foundTest);
       } catch {
+        setSavedDraftKeys([]);
         setInProgressDraftTest(null);
       }
     }, 0);
@@ -428,79 +459,71 @@ export default function StudentDashboardPage() {
     }
   };
 
-  const escapeHtml = (v: string | number) =>
-    String(v)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  // Open Scorecard Modal & Fetch Real Top-10 Leaderboard for this Test
+  const openScorecardWithLeaderboard = async (att: AttemptRecord) => {
+    setSelectedScorecard(att);
+    setScorecardModalTab("scorecard");
+    setLeaderboardEntries([]);
 
-  // Print / Save PDF Scorecard in a clean standalone print view
-  const handlePrintScorecard = (card: AttemptRecord) => {
-    const win = window.open("", "_blank", "width=820,height=720");
-    if (!win) {
-      toast.info("Please allow popups to print or save scorecard PDF.");
-      return;
+    const matchedTest = liveMockTests.find(
+      (t) => t.id === att.testId || String(t.dbId ?? "") === String(att.mockTestId ?? att.testId)
+    );
+    const targetMockId =
+      att.mockTestId ||
+      matchedTest?.dbId ||
+      (Number.isInteger(Number(att.testId)) ? Number(att.testId) : 0);
+
+    if (!targetMockId) return;
+
+    setLeaderboardLoading(true);
+    try {
+      const res = await fetch(
+        `/api/student/attempts?leaderboardMockTestId=${encodeURIComponent(String(targetMockId))}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.leaderboard)) {
+          setLeaderboardEntries(data.leaderboard);
+        }
+      }
+    } catch {
+      // safe fallback
+    } finally {
+      setLeaderboardLoading(false);
     }
-    const rowsHtml = card.subjectBreakdown
-      .map(
-        (sub) => `
-          <tr>
-            <td>${escapeHtml(sub.subject)}</td>
-            <td style="font-weight:700;color:#dc2626">${escapeHtml(sub.score)}</td>
-            <td style="font-weight:700;color:#059669">${escapeHtml(sub.accuracy)}</td>
-            <td>${escapeHtml(sub.topperScore)}</td>
-          </tr>`
-      )
-      .join("");
+  };
 
-    win.document.write(`<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Scorecard - ${escapeHtml(card.testTitle)}</title>
-  <style>
-    body { font-family: Arial, sans-serif; color: #0f172a; padding: 28px; max-width: 780px; margin: auto; }
-    .hdr { border-bottom: 3px solid #dc2626; padding-bottom: 12px; margin-bottom: 20px; display:flex; justify-content:space-between; align-items:flex-end; }
-    .brand { font-weight: 900; font-size: 18px; color: #dc2626; }
-    .title { font-size: 20px; font-weight: 800; margin: 6px 0 4px; }
-    .meta { font-size: 12px; color: #475569; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0; }
-    .box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; text-align: center; background: #f8fafc; }
-    .lbl { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
-    .val { font-size: 18px; font-weight: 900; margin-top: 4px; }
-    .stats { font-size: 12px; font-weight: 700; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 14px; border-radius: 8px; margin-bottom: 18px; display:flex; gap:18px; flex-wrap:wrap; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border: 1px solid #e2e8f0; padding: 9px 12px; text-align: left; }
-    th { background: #f1f5f9; text-transform: uppercase; font-size: 10px; color: #475569; }
-  </style>
-</head>
-<body>
-  <div class="hdr">
-    <div>
-      <div class="brand">YOUR EXAMS TEST &bull; SCORECARD</div>
-      <div class="title">${escapeHtml(card.testTitle)}</div>
-      <div class="meta">Candidate: <strong>${escapeHtml(studentProfile.name)}</strong> (${escapeHtml(studentProfile.email)}) &bull; Date: ${escapeHtml(card.date)} &bull; Attempt ID: ${escapeHtml(card.id)}</div>
-    </div>
-    <div class="meta">${escapeHtml(card.category)}</div>
-  </div>
-  <div class="grid">
-    <div class="box"><div class="lbl">Total Marks</div><div class="val" style="color:#dc2626">${escapeHtml(card.score)} / ${escapeHtml(card.totalMarks)}</div></div>
-    <div class="box"><div class="lbl">Accuracy</div><div class="val" style="color:#059669">${escapeHtml(card.accuracy)}%</div></div>
-    <div class="box"><div class="lbl">All India Rank</div><div class="val">#${escapeHtml(card.airRank)} / ${escapeHtml(card.totalCandidates)}</div></div>
-    <div class="box"><div class="lbl">Percentile</div><div class="val" style="color:#2563eb">${escapeHtml(card.percentile)}%</div></div>
-  </div>
-  <div class="stats">
-    <span style="color:#059669">Correct: ${escapeHtml(card.correctCount)}</span>
-    <span style="color:#dc2626">Incorrect: ${escapeHtml(card.incorrectCount)}</span>
-    <span style="color:#475569">Unattempted: ${escapeHtml(card.unattemptedCount)}</span>
-    <span>Time Spent: ${escapeHtml(card.timeSpentMinutes)} mins</span>
-  </div>
-  ${rowsHtml ? `<table><thead><tr><th>Section</th><th>Your Score</th><th>Accuracy</th><th>Max Marks</th></tr></thead><tbody>${rowsHtml}</tbody></table>` : ""}
-  <script>window.onload = () => { window.print(); };</script>
-</body>
-</html>`);
-    win.document.close();
+  // Direct Scorecard `.pdf` File Download with Logo + Watermark
+  const handleDownloadScorecardPdf = async (card: AttemptRecord) => {
+    if (isDownloadingScorecardPdf) return;
+    setIsDownloadingScorecardPdf(true);
+    try {
+      await downloadScorecardPdf({
+        id: card.id,
+        testTitle: card.testTitle,
+        category: card.category,
+        date: card.date,
+        score: card.score,
+        totalMarks: card.totalMarks,
+        accuracy: card.accuracy,
+        percentile: card.percentile,
+        airRank: card.airRank,
+        totalCandidates: card.totalCandidates,
+        timeSpentMinutes: card.timeSpentMinutes,
+        correctCount: card.correctCount,
+        incorrectCount: card.incorrectCount,
+        unattemptedCount: card.unattemptedCount,
+        subjectBreakdown: card.subjectBreakdown || [],
+        studentName: studentProfile.name,
+        studentEmail: studentProfile.email,
+      });
+      toast.success("Scorecard PDF downloaded!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate Scorecard PDF.");
+    } finally {
+      setIsDownloadingScorecardPdf(false);
+    }
   };
 
   // Download Direct Multi-Page `.pdf` File for Answer Key & Solutions
@@ -692,6 +715,100 @@ export default function StudentDashboardPage() {
       setEnrollingTestKey(null);
     }
   };
+
+  // Unenroll from an enrolled Mock Test
+  const handleUnenrollTest = async (test: MockTest) => {
+    const testKey = String(test.dbId ?? test.id);
+    const numericId = Number(test.dbId ?? test.id);
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      toast.error("Cannot unenroll: invalid mock test ID.");
+      return;
+    }
+
+    setUnenrollingTestKey(testKey);
+    try {
+      const res = await fetch(
+        `/api/student/enrollments?mockTestId=${encodeURIComponent(String(numericId))}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to unenroll from mock test.");
+      }
+
+      if (Array.isArray(data.enrolledTestIds)) {
+        setEnrolledTestKeys(data.enrolledTestIds.map((id: number) => String(id)));
+      } else {
+        setEnrolledTestKeys((prev) => prev.filter((k) => k !== testKey));
+      }
+
+      setLiveMockTests((prev) =>
+        prev.map((t) =>
+          String(t.dbId ?? t.id) === testKey
+            ? { ...t, enrolledCount: Math.max(0, (t.enrolledCount ?? 0) - 1) }
+            : t
+        )
+      );
+
+      showToast(`Removed "${test.title}" from My Mock Tests.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to unenroll from mock test.");
+    } finally {
+      setUnenrollingTestKey(null);
+    }
+  };
+
+  // Change Student Account Password
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordForm.currentPassword) {
+      toast.error("Please enter your current password.");
+      return;
+    }
+    if (passwordForm.newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters long.");
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      toast.error("New password and confirm password do not match.");
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      const res = await fetch("/api/student/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update password.");
+      }
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      showToast("Password updated successfully!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update password.");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
+  // Filtered Recent Attempts for Overview Table
+  const filteredRecentAttempts = attemptHistory.filter((att) => {
+    const q = recentSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      att.testTitle.toLowerCase().includes(q) ||
+      att.category.toLowerCase().includes(q)
+    );
+  });
+  const visibleRecentAttempts = showAllRecentAttempts
+    ? filteredRecentAttempts
+    : filteredRecentAttempts.slice(0, 5);
 
   // Student's Enrolled Mock Tests (Synced from MySQL)
   const enrolledMyTests = liveMockTests.filter((test) =>
@@ -1679,23 +1796,44 @@ export default function StudentDashboardPage() {
 
               {/* Recent Attempt History Table */}
               <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-                <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-slate-900">Recent Mock Test Attempts &amp; Scorecards</h2>
                     <p className="text-xs text-slate-500 mt-0.5">
                       Review detailed question-by-question solutions, AIR rankings, and answer keys
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection("my-tests")}
-                    className="px-3 py-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center gap-1.5 self-start sm:self-auto"
-                  >
-                    <span>Explore More Mock Tests</span>
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {attemptHistory.length > 0 && (
+                      <div className="relative w-full sm:w-56">
+                        <input
+                          type="text"
+                          value={recentSearch}
+                          onChange={(e) => setRecentSearch(e.target.value)}
+                          placeholder="Search attempt or exam..."
+                          className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition font-medium"
+                        />
+                        <svg
+                          className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("my-tests")}
+                      className="px-3 py-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center gap-1.5"
+                    >
+                      <span>Explore More Mock Tests</span>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
 
                 {attemptHistory.length === 0 ? (
@@ -1709,7 +1847,12 @@ export default function StudentDashboardPage() {
                 <>
                 {/* Mobile Touch Cards View (sm:hidden) */}
                 <div className="sm:hidden divide-y divide-slate-100">
-                  {attemptHistory.map((att) => (
+                  {filteredRecentAttempts.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-500 font-semibold">
+                      No attempts match &ldquo;{recentSearch}&rdquo;.
+                    </div>
+                  ) : (
+                    visibleRecentAttempts.map((att) => (
                     <div key={att.id} className="p-3.5 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1747,7 +1890,7 @@ export default function StudentDashboardPage() {
                       <div className="flex items-center gap-2 pt-0.5">
                         <button
                           type="button"
-                          onClick={() => setSelectedScorecard(att)}
+                          onClick={() => void openScorecardWithLeaderboard(att)}
                           className="flex-1 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs text-center transition cursor-pointer shadow-2xs"
                         >
                           View Scorecard
@@ -1761,7 +1904,8 @@ export default function StudentDashboardPage() {
                         </button>
                       </div>
                     </div>
-                  ))}
+                    ))
+                  )}
                 </div>
 
                 {/* Desktop & Tablet Table View (hidden sm:block) */}
@@ -1779,7 +1923,14 @@ export default function StudentDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
-                      {attemptHistory.map((att) => (
+                      {filteredRecentAttempts.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-6 text-center text-xs text-slate-500 font-semibold">
+                            No attempts match &ldquo;{recentSearch}&rdquo;.
+                          </td>
+                        </tr>
+                      ) : (
+                        visibleRecentAttempts.map((att) => (
                         <tr key={att.id} className="hover:bg-slate-50/70 transition">
                           <td className="py-3.5 px-4 font-bold text-slate-900">
                             <div>{att.testTitle}</div>
@@ -1805,7 +1956,7 @@ export default function StudentDashboardPage() {
                           <td className="py-3.5 px-4 text-right space-x-2">
                             <button
                               type="button"
-                              onClick={() => setSelectedScorecard(att)}
+                              onClick={() => void openScorecardWithLeaderboard(att)}
                               className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
                             >
                               Scorecard
@@ -1819,10 +1970,27 @@ export default function StudentDashboardPage() {
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
+                {filteredRecentAttempts.length > 5 && (
+                  <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 font-medium">
+                      Showing {visibleRecentAttempts.length} of {filteredRecentAttempts.length} attempts
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRecentAttempts((prev) => !prev)}
+                      className="font-bold text-red-600 hover:text-red-700 cursor-pointer"
+                    >
+                      {showAllRecentAttempts
+                        ? "Show Latest 5"
+                        : `View All (${filteredRecentAttempts.length})`}
+                    </button>
+                  </div>
+                )}
                 </>
                 )}
               </div>
@@ -2207,6 +2375,11 @@ export default function StudentDashboardPage() {
                 {filteredTests.map((test) => {
                   const hasAttempted = attemptHistory.some((att) => att.testId === test.id);
                   const attRecord = attemptHistory.find((att) => att.testId === test.id);
+                  const testKey = String(test.dbId ?? test.id);
+                  const hasDraft =
+                    savedDraftKeys.includes(String(test.dbId ?? "")) ||
+                    savedDraftKeys.includes(String(test.id));
+                  const isUnenrolling = unenrollingTestKey === testKey;
 
                   return (
                     <div
@@ -2216,9 +2389,16 @@ export default function StudentDashboardPage() {
                       <div>
                         {/* Tags */}
                         <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200">
-                            {test.examName}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-200">
+                              {test.examName}
+                            </span>
+                            {hasDraft && (
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                                Resume Draft
+                              </span>
+                            )}
+                          </div>
                           <div className="flex items-center gap-1">
                             {test.isFree ? (
                               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -2288,7 +2468,7 @@ export default function StudentDashboardPage() {
                           <>
                             <button
                               type="button"
-                              onClick={() => setSelectedScorecard(attRecord)}
+                              onClick={() => void openScorecardWithLeaderboard(attRecord)}
                               className="flex-1 py-2 rounded-md bg-white border border-slate-200 hover:border-red-200 hover:text-red-600 text-slate-700 font-bold text-xs transition cursor-pointer text-center"
                             >
                               View Scorecard
@@ -2302,16 +2482,31 @@ export default function StudentDashboardPage() {
                             </button>
                           </>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setTestToStart(test)}
-                            className="w-full py-2 rounded-md bg-red-600 hover:bg-red-700 active:scale-98 text-white font-bold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                            </svg>
-                            <span>Start Mock Test</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setTestToStart(test)}
+                              className={`flex-1 py-2 rounded-md ${
+                                hasDraft
+                                  ? "bg-amber-600 hover:bg-amber-700"
+                                  : "bg-red-600 hover:bg-red-700"
+                              } active:scale-98 text-white font-bold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5`}
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                              </svg>
+                              <span>{hasDraft ? "Resume Draft" : "Start Mock Test"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isUnenrolling}
+                              onClick={() => void handleUnenrollTest(test)}
+                              title="Remove from My Mock Tests"
+                              className="px-3 py-2 rounded-md border border-slate-200 hover:border-red-200 hover:bg-red-50 text-slate-600 hover:text-red-600 font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                            >
+                              {isUnenrolling ? "..." : "Unenroll"}
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -3167,6 +3362,72 @@ export default function StudentDashboardPage() {
                     <span>Log Out from this Device</span>
                   </button>
                 </div>
+
+                {/* Change Password Form */}
+                <form onSubmit={(e) => void handleChangePassword(e)} className="mt-5 pt-5 border-t border-slate-100 space-y-3">
+                  <div>
+                    <h3 className="text-xs font-black text-slate-900">Change Account Password</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Update your login password anytime (minimum 6 characters).
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                        Current Password
+                      </label>
+                      <input
+                        type="password"
+                        value={passwordForm.currentPassword}
+                        onChange={(e) =>
+                          setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))
+                        }
+                        placeholder="Current password"
+                        className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md px-3 py-2 text-xs font-semibold text-slate-900 outline-none"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                        New Password
+                      </label>
+                      <input
+                        type="password"
+                        value={passwordForm.newPassword}
+                        onChange={(e) =>
+                          setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))
+                        }
+                        placeholder="Min 6 characters"
+                        className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md px-3 py-2 text-xs font-semibold text-slate-900 outline-none"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                        Confirm Password
+                      </label>
+                      <input
+                        type="password"
+                        value={passwordForm.confirmPassword}
+                        onChange={(e) =>
+                          setPasswordForm((prev) => ({ ...prev, confirmPassword: e.target.value }))
+                        }
+                        placeholder="Re-enter new password"
+                        className="w-full bg-slate-50 border border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-md px-3 py-2 text-xs font-semibold text-slate-900 outline-none"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={isUpdatingPassword}
+                      className="px-4 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                    >
+                      {isUpdatingPassword ? "Updating Password..." : "Update Password"}
+                    </button>
+                  </div>
+                </form>
               </div>
             </div>
           )}
@@ -3201,90 +3462,207 @@ export default function StudentDashboardPage() {
               </div>
             </div>
 
+            {/* Modal Tab Strip: Scorecard vs Top Rankers */}
+            <div className="px-4 sm:px-6 pt-3 pb-0 border-b border-slate-200 bg-slate-50 flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setScorecardModalTab("scorecard")}
+                className={`px-3.5 py-2 text-xs font-bold border-b-2 transition cursor-pointer ${
+                  scorecardModalTab === "scorecard"
+                    ? "border-red-600 text-red-600"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Scorecard &amp; Breakdown
+              </button>
+              <button
+                type="button"
+                onClick={() => setScorecardModalTab("leaderboard")}
+                className={`px-3.5 py-2 text-xs font-bold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
+                  scorecardModalTab === "leaderboard"
+                    ? "border-red-600 text-red-600"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <span>Top Rankers</span>
+                {leaderboardEntries.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-red-100 text-red-700 text-[10px] font-black">
+                    Top {leaderboardEntries.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
             {/* Scorecard Body (Scrollable) */}
             <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto text-xs flex-1">
-              {/* Quick Summary Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-center">
-                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-[10px] text-slate-400 uppercase font-bold">Total Marks</div>
-                  <div className="text-base sm:text-lg font-black text-red-600 mt-0.5">
-                    {selectedScorecard.score} / {selectedScorecard.totalMarks}
+              {scorecardModalTab === "scorecard" ? (
+                <>
+                  {/* Quick Summary Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-center">
+                    <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] text-slate-400 uppercase font-bold">Total Marks</div>
+                      <div className="text-base sm:text-lg font-black text-red-600 mt-0.5">
+                        {selectedScorecard.score} / {selectedScorecard.totalMarks}
+                      </div>
+                    </div>
+                    <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] text-slate-400 uppercase font-bold">Accuracy</div>
+                      <div className="text-base sm:text-lg font-black text-emerald-600 mt-0.5">
+                        {selectedScorecard.accuracy}%
+                      </div>
+                    </div>
+                    <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] text-slate-400 uppercase font-bold">All India Rank</div>
+                      <div className="text-base sm:text-lg font-black text-slate-900 mt-0.5">
+                        #{selectedScorecard.airRank}
+                      </div>
+                    </div>
+                    <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] text-slate-400 uppercase font-bold">Percentile</div>
+                      <div className="text-base sm:text-lg font-black text-blue-600 mt-0.5">
+                        {selectedScorecard.percentile}%
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-[10px] text-slate-400 uppercase font-bold">Accuracy</div>
-                  <div className="text-base sm:text-lg font-black text-emerald-600 mt-0.5">
-                    {selectedScorecard.accuracy}%
-                  </div>
-                </div>
-                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-[10px] text-slate-400 uppercase font-bold">All India Rank</div>
-                  <div className="text-base sm:text-lg font-black text-slate-900 mt-0.5">
-                    #{selectedScorecard.airRank}
-                  </div>
-                </div>
-                <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-[10px] text-slate-400 uppercase font-bold">Percentile</div>
-                  <div className="text-base sm:text-lg font-black text-blue-600 mt-0.5">
-                    {selectedScorecard.percentile}%
-                  </div>
-                </div>
-              </div>
 
-              {/* Questions Stats */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                <div className="flex items-center gap-1.5 text-emerald-700 font-bold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
-                  <span>Correct: {selectedScorecard.correctCount}</span>
-                </div>
-                <div className="flex items-center gap-1.5 text-red-700 font-bold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span>
-                  <span>Incorrect: {selectedScorecard.incorrectCount}</span>
-                </div>
-                <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
-                  <span>Unattempted: {selectedScorecard.unattemptedCount}</span>
-                </div>
-                <div className="text-slate-600 font-bold">
-                  Time: {selectedScorecard.timeSpentMinutes} mins
-                </div>
-              </div>
+                  {/* Questions Stats */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                    <div className="flex items-center gap-1.5 text-emerald-700 font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                      <span>Correct: {selectedScorecard.correctCount}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-red-700 font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span>
+                      <span>Incorrect: {selectedScorecard.incorrectCount}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-500 font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
+                      <span>Unattempted: {selectedScorecard.unattemptedCount}</span>
+                    </div>
+                    <div className="text-slate-600 font-bold">
+                      Time: {selectedScorecard.timeSpentMinutes} mins
+                    </div>
+                  </div>
 
-              {/* Subject Breakdown Table */}
-              <div>
-                <h4 className="font-bold text-slate-900 mb-2">Subject-Wise Marks vs Topper</h4>
-                <div className="border border-slate-200 rounded-lg overflow-x-auto">
-                  <table className="w-full text-left text-xs min-w-[340px]">
-                    <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
-                      <tr>
-                        <th className="py-2.5 px-3">Subject</th>
-                        <th className="py-2.5 px-3">Your Score</th>
-                        <th className="py-2.5 px-3">Accuracy</th>
-                        <th className="py-2.5 px-3">Topper Score</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {selectedScorecard.subjectBreakdown.map((sub, i) => (
-                        <tr key={i} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-3 font-semibold text-slate-900">{sub.subject}</td>
-                          <td className="py-2.5 px-3 font-bold text-red-600">{sub.score}</td>
-                          <td className="py-2.5 px-3 text-emerald-600 font-bold">{sub.accuracy}</td>
-                          <td className="py-2.5 px-3 text-slate-500">{sub.topperScore}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  {/* Subject Breakdown Table */}
+                  <div>
+                    <h4 className="font-bold text-slate-900 mb-2">Subject-Wise Marks vs Topper</h4>
+                    <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                      <table className="w-full text-left text-xs min-w-[340px]">
+                        <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
+                          <tr>
+                            <th className="py-2.5 px-3">Subject</th>
+                            <th className="py-2.5 px-3">Your Score</th>
+                            <th className="py-2.5 px-3">Accuracy</th>
+                            <th className="py-2.5 px-3">Topper Score</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {selectedScorecard.subjectBreakdown.map((sub, i) => (
+                            <tr key={i} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 font-semibold text-slate-900">{sub.subject}</td>
+                              <td className="py-2.5 px-3 font-bold text-red-600">{sub.score}</td>
+                              <td className="py-2.5 px-3 text-emerald-600 font-bold">{sub.accuracy}</td>
+                              <td className="py-2.5 px-3 text-slate-500">{sub.topperScore}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                /* Top Rankers Leaderboard View */
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-slate-900">Top 10 Leaderboard (Live MySQL Ranks)</h4>
+                      <p className="text-[11px] text-slate-500">
+                        Ranked by highest marks scored, then fastest completion time.
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+                      Your AIR: #{selectedScorecard.airRank} / {selectedScorecard.totalCandidates}
+                    </span>
+                  </div>
+
+                  {leaderboardLoading ? (
+                    <div className="p-8 text-center text-slate-500 font-semibold border border-slate-200 rounded-lg bg-slate-50">
+                      Loading live test leaderboard...
+                    </div>
+                  ) : leaderboardEntries.length === 0 ? (
+                    <div className="p-8 text-center text-slate-500 font-semibold border border-dashed border-slate-300 rounded-lg bg-slate-50">
+                      No leaderboard entries found for this test yet.
+                    </div>
+                  ) : (
+                    <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                      <table className="w-full text-left text-xs min-w-[380px]">
+                        <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600 uppercase text-[10px]">
+                          <tr>
+                            <th className="py-2.5 px-3">Rank</th>
+                            <th className="py-2.5 px-3">Aspirant</th>
+                            <th className="py-2.5 px-3">Score</th>
+                            <th className="py-2.5 px-3">Accuracy</th>
+                            <th className="py-2.5 px-3 text-right">Time</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {leaderboardEntries.map((entry) => (
+                            <tr
+                              key={entry.attemptId}
+                              className={
+                                entry.isCurrentStudent
+                                  ? "bg-red-50/70 font-bold"
+                                  : "hover:bg-slate-50"
+                              }
+                            >
+                              <td className="py-2.5 px-3 font-black">
+                                {entry.rank === 1 ? (
+                                  <span className="text-amber-600">#1 Topper</span>
+                                ) : entry.rank <= 3 ? (
+                                  <span className="text-red-600">#{entry.rank}</span>
+                                ) : (
+                                  <span className="text-slate-700">#{entry.rank}</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-900">
+                                <span>{entry.studentName}</span>
+                                {entry.isCurrentStudent && (
+                                  <span className="ml-1.5 px-1.5 py-0.2 rounded bg-red-600 text-white text-[9px] font-black uppercase">
+                                    You
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 font-bold text-red-600">
+                                {entry.score} / {entry.totalMarks}
+                              </td>
+                              <td className="py-2.5 px-3 font-bold text-emerald-600">
+                                {entry.accuracy}%
+                              </td>
+                              <td className="py-2.5 px-3 text-right text-slate-500">
+                                {entry.timeSpentMinutes} mins
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
 
               {/* Action Buttons */}
               <div className="pt-2 flex flex-wrap items-center justify-end gap-2 pb-2 sm:pb-0">
                 <button
                   type="button"
-                  onClick={() => handlePrintScorecard(selectedScorecard)}
-                  className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs cursor-pointer text-center"
+                  disabled={isDownloadingScorecardPdf}
+                  onClick={() => void handleDownloadScorecardPdf(selectedScorecard)}
+                  className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs cursor-pointer text-center disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
                 >
-                  Print / Save PDF
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <span>{isDownloadingScorecardPdf ? "Generating PDF..." : "Download Scorecard PDF"}</span>
                 </button>
                 <button
                   type="button"

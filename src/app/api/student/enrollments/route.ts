@@ -133,3 +133,59 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const student = await verifyStudentSession(request);
+    if (!student) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized. Please sign in first." },
+        { status: 401 }
+      );
+    }
+
+    const mockTestIdParam = request.nextUrl.searchParams.get("mockTestId");
+    const mockTestId = Number(mockTestIdParam);
+    if (!Number.isInteger(mockTestId) || mockTestId <= 0) {
+      return NextResponse.json(
+        { success: false, error: "Valid mockTestId query parameter is required." },
+        { status: 400 }
+      );
+    }
+
+    await ensureEnrollmentsTable();
+    const pool = await getPool();
+
+    await pool.query(
+      "DELETE FROM mock_test_enrollments WHERE student_id = ? AND mock_test_id = ?",
+      [student.id, mockTestId]
+    );
+
+    const [rows] = await pool.query<EnrollmentRow[]>(
+      `SELECT id, mock_test_id, status, enrolled_at
+       FROM mock_test_enrollments
+       WHERE student_id = ?
+       ORDER BY enrolled_at DESC, id DESC`,
+      [student.id]
+    );
+
+    const enrollments = rows.map((r) => ({
+      id: Number(r.id),
+      mockTestId: Number(r.mock_test_id),
+      status: String(r.status || "enrolled"),
+      enrolledAt: r.enrolled_at ? new Date(r.enrolled_at).toISOString() : new Date().toISOString(),
+    }));
+
+    return NextResponse.json({
+      success: true,
+      enrollments,
+      enrolledTestIds: enrollments.map((e) => e.mockTestId),
+    });
+  } catch (error: unknown) {
+    console.error("DELETE /api/student/enrollments error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to unenroll from mock test." },
+      { status: 500 }
+    );
+  }
+}

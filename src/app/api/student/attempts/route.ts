@@ -97,6 +97,44 @@ export async function GET(request: NextRequest) {
     await ensureAttemptsTable();
     const pool = await getPool();
 
+    const leaderboardMockTestIdParam = request.nextUrl.searchParams.get("leaderboardMockTestId");
+    if (leaderboardMockTestIdParam) {
+      const lbTestId = Number(leaderboardMockTestIdParam);
+      if (!Number.isInteger(lbTestId) || lbTestId <= 0) {
+        return NextResponse.json(
+          { success: false, error: "Invalid mockTestId for leaderboard." },
+          { status: 400 }
+        );
+      }
+
+      const [lbRows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT a.id, a.student_id, a.score, a.total_marks, a.accuracy, a.time_spent_seconds,
+                a.submitted_at, s.name AS student_name
+         FROM mock_test_attempts a
+         INNER JOIN students s ON a.student_id = s.id
+         WHERE a.mock_test_id = ?
+         ORDER BY a.score DESC, a.time_spent_seconds ASC, a.id ASC
+         LIMIT 10`,
+        [lbTestId]
+      );
+
+      const leaderboard = lbRows.map((r, idx) => ({
+        rank: idx + 1,
+        attemptId: `ATT-${r.id}`,
+        studentName: String(r.student_name || "Aspirant"),
+        score: Number(r.score) || 0,
+        totalMarks: Number(r.total_marks) || 0,
+        accuracy: Number(r.accuracy) || 0,
+        timeSpentMinutes: Math.max(1, Math.round((Number(r.time_spent_seconds) || 0) / 60)),
+        isCurrentStudent: Number(r.student_id) === student.id,
+      }));
+
+      return NextResponse.json(
+        { success: true, leaderboard },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     const attemptIdParam = request.nextUrl.searchParams.get("attemptId");
     if (attemptIdParam) {
       const numericAttemptId = Number(String(attemptIdParam).replace(/^ATT-/i, ""));

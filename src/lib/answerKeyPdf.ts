@@ -208,7 +208,6 @@ export async function downloadAnswerKeyPdf(
   const PAGE_H = 1754;
   const MARGIN = 60;
   const CONTENT_W = PAGE_W - MARGIN * 2;
-  const FOOTER_Y = PAGE_H - 42;
   const MAX_Y = PAGE_H - 76;
   const FONT_FAMILY =
     '"Inter", "Noto Sans Devanagari", "Kohinoor Devanagari", "Segoe UI", Arial, sans-serif';
@@ -580,7 +579,27 @@ export async function downloadAnswerKeyPdf(
     y += 6;
   }
 
-  // Stamp clean footers & export pages to JPEG bytes
+  await stampFootersAndDownloadPdf(
+    canvases,
+    "Your Exams Test  •  Verified Answer Key",
+    meta.testTitle,
+    "answer-key"
+  );
+}
+
+async function stampFootersAndDownloadPdf(
+  canvases: HTMLCanvasElement[],
+  footerBrandText: string,
+  fileNameBase: string,
+  suffix: string
+): Promise<void> {
+  const PAGE_W = 1240;
+  const PAGE_H = 1754;
+  const MARGIN = 60;
+  const FOOTER_Y = PAGE_H - 42;
+  const FONT_FAMILY =
+    '"Inter", "Noto Sans Devanagari", "Kohinoor Devanagari", "Segoe UI", Arial, sans-serif';
+
   const pdfPages: PdfPageImage[] = [];
   for (let i = 0; i < canvases.length; i++) {
     const c = canvases[i];
@@ -588,7 +607,7 @@ export async function downloadAnswerKeyPdf(
     if (pCtx) {
       pCtx.fillStyle = "#94a3b8";
       pCtx.font = `600 15px ${FONT_FAMILY}`;
-      pCtx.fillText("Your Exams Test  •  Verified Answer Key", MARGIN, FOOTER_Y);
+      pCtx.fillText(footerBrandText, MARGIN, FOOTER_Y);
       const pgLabel = `Page ${i + 1} of ${canvases.length}`;
       const lblW = pCtx.measureText(pgLabel).width;
       pCtx.fillText(pgLabel, PAGE_W - MARGIN - lblW, FOOTER_Y);
@@ -599,7 +618,7 @@ export async function downloadAnswerKeyPdf(
 
   const pdfBlob = buildPdfFromJpegPages(pdfPages);
   const slug =
-    meta.testTitle
+    fileNameBase
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
@@ -608,9 +627,214 @@ export async function downloadAnswerKeyPdf(
   const blobUrl = URL.createObjectURL(pdfBlob);
   const anchor = document.createElement("a");
   anchor.href = blobUrl;
-  anchor.download = `${slug}-answer-key.pdf`;
+  anchor.download = `${slug}-${suffix}.pdf`;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+}
+
+export interface ScorecardPdfData {
+  id: string;
+  testTitle: string;
+  category: string;
+  date: string;
+  score: number;
+  totalMarks: number;
+  accuracy: number;
+  percentile: number;
+  airRank: number;
+  totalCandidates: number;
+  timeSpentMinutes: number;
+  correctCount: number;
+  incorrectCount: number;
+  unattemptedCount: number;
+  subjectBreakdown: {
+    subject: string;
+    score: string;
+    accuracy: string;
+    topperScore: string;
+  }[];
+  studentName: string;
+  studentEmail: string;
+}
+
+/**
+ * Generates and directly triggers a browser `.pdf` download for a Student Scorecard.
+ */
+export async function downloadScorecardPdf(card: ScorecardPdfData): Promise<void> {
+  const PAGE_W = 1240;
+  const PAGE_H = 1754;
+  const MARGIN = 60;
+  const CONTENT_W = PAGE_W - MARGIN * 2;
+  const FONT_FAMILY =
+    '"Inter", "Noto Sans Devanagari", "Kohinoor Devanagari", "Segoe UI", Arial, sans-serif';
+
+  const logoImg = await loadBrandLogo("/logo.png");
+  const canvas = document.createElement("canvas");
+  canvas.width = PAGE_W;
+  canvas.height = PAGE_H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2D Canvas context unavailable");
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+  ctx.textBaseline = "top";
+
+  // Diagonal center watermark with logo & brand heading
+  ctx.save();
+  ctx.translate(PAGE_W / 2, PAGE_H / 2);
+  ctx.rotate((-32 * Math.PI) / 180);
+  ctx.globalAlpha = 0.09;
+  if (logoImg) {
+    ctx.drawImage(logoImg, -110, -210, 220, 220);
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#dc2626";
+  ctx.font = `900 76px ${FONT_FAMILY}`;
+  ctx.fillText("YOUR EXAMS TEST", 0, logoImg ? 32 : -36);
+  ctx.fillStyle = "#475569";
+  ctx.font = `700 26px ${FONT_FAMILY}`;
+  ctx.fillText("OFFICIAL STUDENT SCORECARD", 0, logoImg ? 122 : 54);
+  ctx.restore();
+
+  let y = MARGIN;
+  ctx.fillStyle = "#dc2626";
+  ctx.fillRect(MARGIN, y, CONTENT_W, 5);
+  y += 20;
+
+  let brandX = MARGIN;
+  if (logoImg) {
+    ctx.drawImage(logoImg, MARGIN, y, 52, 52);
+    brandX = MARGIN + 66;
+  }
+  ctx.fillStyle = "#dc2626";
+  ctx.font = `900 24px ${FONT_FAMILY}`;
+  ctx.fillText("YOUR EXAMS TEST", brandX, y + 4);
+  ctx.fillStyle = "#64748b";
+  ctx.font = `700 14px ${FONT_FAMILY}`;
+  ctx.fillText("OFFICIAL EXAMINATION SCORECARD", brandX, y + 34);
+
+  if (card.category) {
+    ctx.font = `800 16px ${FONT_FAMILY}`;
+    const catW = ctx.measureText(card.category.toUpperCase()).width;
+    ctx.fillStyle = "#0f172a";
+    ctx.fillText(card.category.toUpperCase(), MARGIN + CONTENT_W - catW, y + 6);
+  }
+  ctx.font = `600 14px ${FONT_FAMILY}`;
+  const dtW = ctx.measureText(card.date).width;
+  ctx.fillStyle = "#64748b";
+  ctx.fillText(card.date, MARGIN + CONTENT_W - dtW, y + 30);
+
+  y += 68;
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(MARGIN, y);
+  ctx.lineTo(MARGIN + CONTENT_W, y);
+  ctx.stroke();
+  y += 18;
+
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `900 32px ${FONT_FAMILY}`;
+  const tLines = wrapTextLines(ctx, card.testTitle, CONTENT_W);
+  for (const tl of tLines.slice(0, 2)) {
+    ctx.fillText(tl, MARGIN, y);
+    y += 40;
+  }
+  y += 6;
+
+  ctx.fillStyle = "#475569";
+  ctx.font = `600 17px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `Candidate: ${card.studentName} (${card.studentEmail})   •   Attempt ID: ${card.id}`,
+    MARGIN,
+    y
+  );
+  y += 42;
+
+  // Clean 4-column summary metrics grid
+  const statCols = [
+    { lbl: "TOTAL MARKS", val: `${card.score} / ${card.totalMarks}`, col: "#dc2626" },
+    { lbl: "ACCURACY", val: `${card.accuracy}%`, col: "#047857" },
+    { lbl: "ALL INDIA RANK", val: `#${card.airRank} / ${card.totalCandidates}`, col: "#0f172a" },
+    { lbl: "PERCENTILE", val: `${card.percentile}%`, col: "#2563eb" },
+  ];
+  const colW = CONTENT_W / 4;
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(MARGIN, y, CONTENT_W, 86);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(MARGIN, y, CONTENT_W, 86);
+  statCols.forEach((sc, idx) => {
+    const cx = MARGIN + idx * colW;
+    if (idx > 0) {
+      ctx.beginPath();
+      ctx.moveTo(cx, y);
+      ctx.lineTo(cx, y + 86);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#64748b";
+    ctx.font = `700 14px ${FONT_FAMILY}`;
+    ctx.fillText(sc.lbl, cx + 20, y + 16);
+    ctx.fillStyle = sc.col;
+    ctx.font = `900 26px ${FONT_FAMILY}`;
+    ctx.fillText(sc.val, cx + 20, y + 42);
+  });
+  y += 108;
+
+  // Question Attempt Summary Strip
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `700 18px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `Correct: ${card.correctCount}    •    Incorrect: ${card.incorrectCount}    •    Unattempted: ${card.unattemptedCount}    •    Time Spent: ${card.timeSpentMinutes} mins`,
+    MARGIN,
+    y
+  );
+  y += 44;
+
+  // Section-Wise Table
+  if (card.subjectBreakdown.length > 0) {
+    ctx.fillStyle = "#0f172a";
+    ctx.font = `800 20px ${FONT_FAMILY}`;
+    ctx.fillText("Section-Wise Performance Breakdown", MARGIN, y);
+    y += 32;
+
+    const rowH = 44;
+    const widths = [CONTENT_W * 0.44, CONTENT_W * 0.2, CONTENT_W * 0.18, CONTENT_W * 0.18];
+    const drawTableRow = (vals: string[], isHeader: boolean, rowY: number) => {
+      ctx.fillStyle = isHeader ? "#f1f5f9" : "#ffffff";
+      ctx.fillRect(MARGIN, rowY, CONTENT_W, rowH);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(MARGIN, rowY, CONTENT_W, rowH);
+      let rx = MARGIN;
+      vals.forEach((v, vi) => {
+        ctx.fillStyle = isHeader
+          ? "#475569"
+          : vi === 1
+            ? "#dc2626"
+            : vi === 2
+              ? "#047857"
+              : "#0f172a";
+        ctx.font = `${isHeader ? "800 14px" : vi === 0 ? "700 16px" : "800 16px"} ${FONT_FAMILY}`;
+        ctx.fillText(v, rx + 14, rowY + 13);
+        rx += widths[vi];
+      });
+    };
+
+    drawTableRow(["Section", "Your Score", "Accuracy", "Max Score"], true, y);
+    y += rowH;
+    for (const sub of card.subjectBreakdown) {
+      drawTableRow([sub.subject, sub.score, sub.accuracy, sub.topperScore], false, y);
+      y += rowH;
+    }
+  }
+
+  await stampFootersAndDownloadPdf(
+    [canvas],
+    "Your Exams Test  •  Verified Scorecard",
+    card.testTitle,
+    "scorecard"
+  );
 }
