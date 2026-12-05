@@ -21,6 +21,25 @@ declare global {
   var _mysqlAttemptsInitialized: boolean | undefined;
   var _mysqlRatingsInitialized: boolean | undefined;
   var _mysqlBookmarksInitialized: boolean | undefined;
+  var _mysqlPasswordResetsInitialized: boolean | undefined;
+}
+
+const OTP_SECRET = process.env.OTP_SECRET || process.env.MYSQL_PASSWORD || "yet_student_otp_hmac_key";
+
+export function hashOtp(email: string, otp: string): string {
+  return crypto
+    .createHmac("sha256", OTP_SECRET)
+    .update(`${email.trim().toLowerCase()}:${otp.trim()}`)
+    .digest("hex");
+}
+
+export function verifyOtp(email: string, otp: string, storedHash: string): boolean {
+  if (!storedHash) return false;
+  const candidate = hashOtp(email, otp);
+  const a = Buffer.from(candidate, "hex");
+  const b = Buffer.from(storedHash, "hex");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 export function hashPassword(password: string): string {
@@ -427,4 +446,34 @@ export async function ensureBookmarksTable(): Promise<void> {
   `);
 
   global._mysqlBookmarksInitialized = true;
+}
+
+/**
+ * Ensures student_password_resets table exists across hot reloads.
+ */
+export async function ensurePasswordResetsTable(): Promise<void> {
+  if (global._mysqlPasswordResetsInitialized) return;
+
+  await initDb();
+  const pool = await getPool();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS student_password_resets (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      email VARCHAR(191) NOT NULL,
+      otp_hash VARCHAR(255) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      attempts INT NOT NULL DEFAULT 0,
+      used_at DATETIME DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_reset_email (email),
+      INDEX idx_reset_student (student_id),
+      CONSTRAINT fk_reset_student
+        FOREIGN KEY (student_id) REFERENCES students(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  global._mysqlPasswordResetsInitialized = true;
 }
