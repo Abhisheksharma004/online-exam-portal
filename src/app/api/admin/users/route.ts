@@ -1,0 +1,268 @@
+import { NextRequest, NextResponse } from "next/server";
+import mysql from "mysql2/promise";
+import { getPool, hashPassword, initDb } from "@/lib/db";
+import { verifyAdminSession } from "@/lib/adminAuth";
+
+const ALLOWED_ROLES = new Set(["admin", "super_admin", "teacher"]);
+
+interface AdminUserRow extends mysql.RowDataPacket {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const admin = await verifyAdminSession(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized admin session." },
+        { status: 401 }
+      );
+    }
+
+    await initDb();
+    const pool = await getPool();
+
+    const [adminRows] = await pool.query<AdminUserRow[]>(
+      `SELECT id, name, email, role, created_at, updated_at
+       FROM admin_users
+       ORDER BY id ASC`
+    );
+
+    const users = adminRows.map((a) => ({
+      id: Number(a.id),
+      name: String(a.name),
+      email: String(a.email),
+      role: String(a.role || "admin"),
+      isSelf: Number(a.id) === admin.id,
+      createdAt: a.created_at ? new Date(a.created_at).toISOString() : new Date().toISOString(),
+      updatedAt: a.updated_at ? new Date(a.updated_at).toISOString() : new Date().toISOString(),
+    }));
+
+    return NextResponse.json(
+      { success: true, users },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (error: unknown) {
+    console.error("GET /api/admin/users error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to fetch admin users." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const admin = await verifyAdminSession(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized admin session." },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    const role = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
+    if (!ALLOWED_ROLES.has(role)) {
+      return NextResponse.json(
+        { success: false, error: "Role must be Admin, Super Admin, or Teacher." },
+        { status: 400 }
+      );
+    }
+
+    if (!name || name.length < 2) {
+      return NextResponse.json(
+        { success: false, error: "Full name must be at least 2 characters." },
+        { status: 400 }
+      );
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json(
+        { success: false, error: "Please enter a valid email address." },
+        { status: 400 }
+      );
+    }
+    if (!password || password.length < 6) {
+      return NextResponse.json(
+        { success: false, error: "Password must be at least 6 characters." },
+        { status: 400 }
+      );
+    }
+
+    await initDb();
+    const pool = await getPool();
+
+    const [dup] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT id FROM admin_users WHERE LOWER(email) = ? LIMIT 1",
+      [email]
+    );
+    if (dup.length > 0) {
+      return NextResponse.json(
+        { success: false, error: "A user with this email already exists." },
+        { status: 409 }
+      );
+    }
+
+    const [res] = await pool.query<mysql.ResultSetHeader>(
+      "INSERT INTO admin_users (name, email, role, password_hash) VALUES (?, ?, ?, ?)",
+      [name, email, role, hashPassword(password)]
+    );
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: `User "${name}" created successfully.`,
+        id: res.insertId,
+      },
+      { status: 201 }
+    );
+  } catch (error: unknown) {
+    console.error("POST /api/admin/users error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to create user." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const admin = await verifyAdminSession(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized admin session." },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const id = Number(body?.id);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const role = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
+    const newPassword = typeof body?.password === "string" ? body.password : "";
+    if (!ALLOWED_ROLES.has(role)) {
+      return NextResponse.json(
+        { success: false, error: "Role must be Admin, Super Admin, or Teacher." },
+        { status: 400 }
+      );
+    }
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return NextResponse.json({ success: false, error: "Valid user ID is required." }, { status: 400 });
+    }
+    if (!name || name.length < 2) {
+      return NextResponse.json(
+        { success: false, error: "Full name must be at least 2 characters." },
+        { status: 400 }
+      );
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json(
+        { success: false, error: "Please enter a valid email address." },
+        { status: 400 }
+      );
+    }
+    if (newPassword && newPassword.length < 6) {
+      return NextResponse.json(
+        { success: false, error: "New password must be at least 6 characters." },
+        { status: 400 }
+      );
+    }
+
+    await initDb();
+    const pool = await getPool();
+
+    const [dup] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT id FROM admin_users WHERE LOWER(email) = ? AND id != ? LIMIT 1",
+      [email, id]
+    );
+    if (dup.length > 0) {
+      return NextResponse.json(
+        { success: false, error: "Another user already uses this email address." },
+        { status: 409 }
+      );
+    }
+
+    if (newPassword) {
+      await pool.query(
+        "UPDATE admin_users SET name = ?, email = ?, role = ?, password_hash = ? WHERE id = ?",
+        [name, email, role, hashPassword(newPassword), id]
+      );
+    } else {
+      await pool.query(
+        "UPDATE admin_users SET name = ?, email = ?, role = ? WHERE id = ?",
+        [name, email, role, id]
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: `Updated user "${name}".`,
+    });
+  } catch (error: unknown) {
+    console.error("PATCH /api/admin/users error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to update user." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const admin = await verifyAdminSession(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized admin session." },
+        { status: 401 }
+      );
+    }
+
+    const id = Number(request.nextUrl.searchParams.get("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return NextResponse.json({ success: false, error: "Valid user ID is required." }, { status: 400 });
+    }
+
+    if (id === admin.id) {
+      return NextResponse.json(
+        { success: false, error: "You cannot delete the currently signed-in account." },
+        { status: 400 }
+      );
+    }
+
+    await initDb();
+    const pool = await getPool();
+
+    const [countRows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT COUNT(*) AS cnt FROM admin_users"
+    );
+    if (Number(countRows[0]?.cnt || 0) <= 1) {
+      return NextResponse.json(
+        { success: false, error: "Cannot delete the last remaining admin user." },
+        { status: 400 }
+      );
+    }
+
+    const [res] = await pool.query<mysql.ResultSetHeader>("DELETE FROM admin_users WHERE id = ?", [id]);
+    if (res.affectedRows === 0) {
+      return NextResponse.json({ success: false, error: "User not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true, message: "User deleted." });
+  } catch (error: unknown) {
+    console.error("DELETE /api/admin/users error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to delete user." },
+      { status: 500 }
+    );
+  }
+}

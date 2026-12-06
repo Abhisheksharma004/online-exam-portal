@@ -36,6 +36,7 @@ export type AdminNavSection =
   | "mock-tests"
   | "questions"
   | "aspirants"
+  | "users"
   | "results";
 
 export interface AdminExamCategory {
@@ -494,14 +495,17 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       ? "mock-tests"
       : pathname?.includes("/questions")
         ? "questions"
-        : pathname?.includes("/results")
-          ? "results"
-          : dashboardTab === "mock-tests" ||
-              dashboardTab === "exam-categories" ||
-              dashboardTab === "questions" ||
-              dashboardTab === "results"
-            ? "overview"
-            : dashboardTab;
+        : pathname?.includes("/users")
+          ? "users"
+          : pathname?.includes("/results")
+            ? "results"
+            : dashboardTab === "mock-tests" ||
+                dashboardTab === "exam-categories" ||
+                dashboardTab === "questions" ||
+                dashboardTab === "users" ||
+                dashboardTab === "results"
+              ? "overview"
+              : dashboardTab;
 
   const setActiveSection = useCallback(
     (section: AdminNavSection) => {
@@ -517,6 +521,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         if (!pathname?.includes("/questions")) {
           router.push("/admin/dashboard/questions");
         }
+      } else if (section === "users") {
+        if (!pathname?.includes("/users")) {
+          router.push("/admin/dashboard/users");
+        }
       } else if (section === "results") {
         if (!pathname?.includes("/results")) {
           router.push("/admin/dashboard/results");
@@ -527,6 +535,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           pathname?.includes("/mock-tests") ||
           pathname?.includes("/exam-categories") ||
           pathname?.includes("/questions") ||
+          pathname?.includes("/users") ||
           pathname?.includes("/results")
         ) {
           router.push("/admin/dashboard");

@@ -54,7 +54,14 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
             setAdminUser({
               name: data.user.name || "Jyoti Infotech Admin",
               email: data.user.email || "jyotiinfotech.04@gmail.com",
-              role: data.user.role === "super_admin" ? "Super Admin" : data.user.role,
+              role:
+                data.user.role === "super_admin"
+                  ? "Super Admin"
+                  : data.user.role === "teacher"
+                    ? "Teacher"
+                    : data.user.role === "admin"
+                      ? "Admin"
+                      : data.user.role,
             });
           }
         } else {

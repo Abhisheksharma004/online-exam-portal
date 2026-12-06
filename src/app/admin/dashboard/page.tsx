@@ -442,6 +442,18 @@ export default function AdminDashboardPage() {
 
                     <button
                       type="button"
+                      onClick={() => setActiveSection("users")}
+                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                    >
+                      <div>
+                        <div className="font-bold text-slate-900">Admin Users</div>
+                        <div className="text-[11px] text-slate-500">Manage console users &amp; roles</div>
+                      </div>
+                      <span className="text-red-600 font-black">&rarr;</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setActiveSection("results")}
                       className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
                     >
