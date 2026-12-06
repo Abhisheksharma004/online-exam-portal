@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureMockTestsTables, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
-import { isFullDataAccess } from "@/lib/adminRbac";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
+import { canDeleteMockTests, isFullDataAccess } from "@/lib/adminRbac";
 import {
   fetchSingleMockTestFromDb,
   MockTestDbRow,
@@ -161,6 +162,14 @@ export async function PATCH(
 
     const updatedTest = await fetchSingleMockTestFromDb(testId);
 
+    await recordAdminAuditLog(
+      admin,
+      "UPDATE_MOCK_TEST",
+      "mock_test",
+      testId,
+      `Updated mock test "${title}"`
+    );
+
     return NextResponse.json({
       success: true,
       message: "Mock test updated successfully.",
@@ -187,6 +196,9 @@ export async function DELETE(
         { status: 401 }
       );
     }
+    if (!canDeleteMockTests(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to delete mock tests.");
+    }
 
     const { id } = await context.params;
     const testId = Number(id);
@@ -201,7 +213,7 @@ export async function DELETE(
     const pool = await getPool();
 
     const [foundRows] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT id, created_by FROM mock_tests WHERE id = ? LIMIT 1",
+      "SELECT id, title, created_by FROM mock_tests WHERE id = ? LIMIT 1",
       [testId]
     );
     if (foundRows.length === 0) {
@@ -225,6 +237,14 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    await recordAdminAuditLog(
+      admin,
+      "DELETE_MOCK_TEST",
+      "mock_test",
+      testId,
+      `Deleted mock test "${String(foundRows[0].title || `#${testId}`)}"`
+    );
 
     return NextResponse.json({
       success: true,

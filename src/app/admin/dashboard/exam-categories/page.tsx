@@ -165,11 +165,11 @@ export default function AdminExamCategoriesPage() {
   const activeCount = examCategories.filter((c) => c.isActive).length;
   const draftCount = examCategories.filter((c) => !c.isActive).length;
 
-  if (adminAuthReady && !canManageCategories(adminUser?.role)) {
+  if (adminAuthReady && !canManageCategories(adminUser?.role, adminUser?.permissions)) {
     return (
       <AdminAccessDenied
         title="Exam Categories Restricted"
-        message="Teachers cannot view or modify Exam Categories management. Switch to Mock Tests Series or Question Bank."
+        message="You do not have permission to view or modify Exam Categories management. Switch to Mock Tests Series or Question Bank."
       />
     );
   }

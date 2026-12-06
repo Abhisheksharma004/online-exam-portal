@@ -10,13 +10,55 @@ export type AdminNavSection =
   | "results"
   | "users";
 
+export interface AdminEffectivePermissions {
+  canManageCategories: boolean;
+  canDeleteMockTests: boolean;
+  canDeleteQuestions: boolean;
+  canViewAspirants: boolean;
+  canDeleteAttempts: boolean;
+}
+
 export interface AdminUserMeta {
   id: number;
   name: string;
   email: string;
   role: AdminRole;
   dataScope: AdminDataScope;
+  isActive: boolean;
+  permissions: AdminEffectivePermissions;
 }
+
+export const PERMISSION_TOGGLE_OPTIONS: Array<{
+  key: keyof AdminEffectivePermissions;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: "canManageCategories",
+    label: "Manage Exam Categories",
+    description: "View, create, edit, and delete exam categories",
+  },
+  {
+    key: "canViewAspirants",
+    label: "View Aspirants Directory",
+    description: "Browse student enrollments and profiles",
+  },
+  {
+    key: "canDeleteMockTests",
+    label: "Delete Mock Tests",
+    description: "Allow deleting existing mock test series",
+  },
+  {
+    key: "canDeleteQuestions",
+    label: "Delete Questions",
+    description: "Allow deleting single or bulk questions",
+  },
+  {
+    key: "canDeleteAttempts",
+    label: "Delete Exam Results",
+    description: "Allow deleting submitted student attempts",
+  },
+];
 
 export const ADMIN_ROLE_OPTIONS: Array<{
   value: AdminRole;
@@ -60,25 +102,28 @@ export const DATA_SCOPE_OPTIONS: Array<{
   },
 ];
 
-export const ROLE_ALLOWED_SECTIONS: Record<AdminRole, AdminNavSection[]> = {
-  super_admin: [
-    "overview",
-    "exam-categories",
-    "mock-tests",
-    "questions",
-    "aspirants",
-    "results",
-    "users",
-  ],
-  admin: [
-    "overview",
-    "exam-categories",
-    "mock-tests",
-    "questions",
-    "aspirants",
-    "results",
-  ],
-  teacher: ["overview", "mock-tests", "questions", "results"],
+export const DEFAULT_PERMISSIONS_BY_ROLE: Record<AdminRole, AdminEffectivePermissions> = {
+  super_admin: {
+    canManageCategories: true,
+    canDeleteMockTests: true,
+    canDeleteQuestions: true,
+    canViewAspirants: true,
+    canDeleteAttempts: true,
+  },
+  admin: {
+    canManageCategories: true,
+    canDeleteMockTests: true,
+    canDeleteQuestions: true,
+    canViewAspirants: true,
+    canDeleteAttempts: true,
+  },
+  teacher: {
+    canManageCategories: false,
+    canDeleteMockTests: false,
+    canDeleteQuestions: true,
+    canViewAspirants: false,
+    canDeleteAttempts: false,
+  },
 };
 
 export function normalizeAdminRole(role: unknown): AdminRole {
@@ -94,31 +139,130 @@ export function normalizeDataScope(scope: unknown, role: AdminRole): AdminDataSc
   return raw === "own" ? "own" : "all";
 }
 
+export function getDefaultPermissions(role: AdminRole): AdminEffectivePermissions {
+  return { ...DEFAULT_PERMISSIONS_BY_ROLE[role] };
+}
+
+export function resolveEffectivePermissions(
+  role: AdminRole,
+  rawOverrides?: unknown
+): AdminEffectivePermissions {
+  const defaults = getDefaultPermissions(role);
+  if (role === "super_admin") {
+    return defaults;
+  }
+
+  let parsed: Record<string, unknown> | null = null;
+  if (typeof rawOverrides === "string" && rawOverrides.trim()) {
+    try {
+      const candidate = JSON.parse(rawOverrides) as unknown;
+      if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+        parsed = candidate as Record<string, unknown>;
+      }
+    } catch {
+      parsed = null;
+    }
+  } else if (rawOverrides && typeof rawOverrides === "object" && !Array.isArray(rawOverrides)) {
+    parsed = rawOverrides as Record<string, unknown>;
+  }
+
+  if (!parsed) return defaults;
+
+  return {
+    canManageCategories:
+      typeof parsed.canManageCategories === "boolean"
+        ? parsed.canManageCategories
+        : defaults.canManageCategories,
+    canDeleteMockTests:
+      typeof parsed.canDeleteMockTests === "boolean"
+        ? parsed.canDeleteMockTests
+        : defaults.canDeleteMockTests,
+    canDeleteQuestions:
+      typeof parsed.canDeleteQuestions === "boolean"
+        ? parsed.canDeleteQuestions
+        : defaults.canDeleteQuestions,
+    canViewAspirants:
+      typeof parsed.canViewAspirants === "boolean"
+        ? parsed.canViewAspirants
+        : defaults.canViewAspirants,
+    canDeleteAttempts:
+      typeof parsed.canDeleteAttempts === "boolean"
+        ? parsed.canDeleteAttempts
+        : defaults.canDeleteAttempts,
+  };
+}
+
 export function canAccessAdminSection(
   role: AdminRole | string | undefined,
-  section: AdminNavSection
+  section: AdminNavSection,
+  permissions?: AdminEffectivePermissions
 ): boolean {
   const normalized = normalizeAdminRole(role);
-  return ROLE_ALLOWED_SECTIONS[normalized].includes(section);
+  const perms = permissions ?? getDefaultPermissions(normalized);
+  switch (section) {
+    case "users":
+      return normalized === "super_admin";
+    case "exam-categories":
+      return normalized === "super_admin" || perms.canManageCategories;
+    case "aspirants":
+      return normalized === "super_admin" || perms.canViewAspirants;
+    case "overview":
+    case "mock-tests":
+    case "questions":
+    case "results":
+      return true;
+    default:
+      return false;
+  }
 }
 
 export function canManageUsers(role: AdminRole | string | undefined): boolean {
   return normalizeAdminRole(role) === "super_admin";
 }
 
-export function canManageCategories(role: AdminRole | string | undefined): boolean {
+export function canManageCategories(
+  role: AdminRole | string | undefined,
+  permissions?: AdminEffectivePermissions
+): boolean {
   const normalized = normalizeAdminRole(role);
-  return normalized === "super_admin" || normalized === "admin";
+  if (normalized === "super_admin") return true;
+  return (permissions ?? getDefaultPermissions(normalized)).canManageCategories;
 }
 
-export function canManageEnrollments(role: AdminRole | string | undefined): boolean {
+export function canManageEnrollments(
+  role: AdminRole | string | undefined,
+  permissions?: AdminEffectivePermissions
+): boolean {
   const normalized = normalizeAdminRole(role);
-  return normalized === "super_admin" || normalized === "admin";
+  if (normalized === "super_admin") return true;
+  return (permissions ?? getDefaultPermissions(normalized)).canViewAspirants;
 }
 
-export function canDeleteAttempts(role: AdminRole | string | undefined): boolean {
+export function canDeleteMockTests(
+  role: AdminRole | string | undefined,
+  permissions?: AdminEffectivePermissions
+): boolean {
   const normalized = normalizeAdminRole(role);
-  return normalized === "super_admin" || normalized === "admin";
+  if (normalized === "super_admin") return true;
+  return (permissions ?? getDefaultPermissions(normalized)).canDeleteMockTests;
+}
+
+export function canDeleteQuestions(
+  role: AdminRole | string | undefined,
+  permissions?: AdminEffectivePermissions
+): boolean {
+  const normalized = normalizeAdminRole(role);
+  if (normalized === "super_admin") return true;
+  return (permissions ?? getDefaultPermissions(normalized)).canDeleteQuestions;
+}
+
+export function canDeleteAttempts(
+  role: AdminRole | string | undefined,
+  permissions?: AdminEffectivePermissions
+): boolean {
+  const normalized = normalizeAdminRole(role);
+  if (normalized === "super_admin") return true;
+  return (permissions ?? getDefaultPermissions(normalized)).canDeleteAttempts;
 }
 
 export function isFullDataAccess(user: {

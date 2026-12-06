@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ToastProvider";
 import { MockTest, TestSection } from "@/types/exam";
 import { useAdmin } from "@/context/AdminContext";
 import AdminActionButtons from "@/components/AdminActionButtons";
+import { canDeleteMockTests, getAdminRoleMeta, isFullDataAccess } from "@/lib/adminRbac";
 
 const createDefaultSections = (): TestSection[] => [
   {
@@ -25,6 +26,7 @@ const createDefaultSections = (): TestSection[] => [
 export default function AdminMockTestsPage() {
   const router = useRouter();
   const {
+    adminUser,
     testsList,
     testsLoading,
     testsError,
@@ -34,12 +36,27 @@ export default function AdminMockTestsPage() {
     deleteMockTest,
     examCategories,
   } = useAdmin();
+  const fullDataAccess = adminUser ? isFullDataAccess(adminUser) : true;
+  const allowDeleteTests = canDeleteMockTests(adminUser?.role, adminUser?.permissions);
   const sectionCounterRef = useRef(3);
 
   // Mock Tests Filter State
   const [testSearch, setTestSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedTier, setSelectedTier] = useState<"ALL" | "free" | "paid">("ALL");
+  const [selectedCreator, setSelectedCreator] = useState("ALL");
+
+  const creatorOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of testsList) {
+      if (t.createdBy && t.createdByName) {
+        const key = String(t.createdBy);
+        const roleLabel = t.createdByRole ? ` (${getAdminRoleMeta(t.createdByRole).label})` : "";
+        map.set(key, `${t.createdByName}${roleLabel}`);
+      }
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [testsList]);
 
   // Create Mock Test Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -322,13 +339,17 @@ export default function AdminMockTestsPage() {
       selectedTier === "ALL" ||
       (selectedTier === "free" && t.isFree) ||
       (selectedTier === "paid" && !t.isFree);
+    const matchesCreator =
+      selectedCreator === "ALL" ||
+      (selectedCreator === "legacy" ? !t.createdBy : String(t.createdBy || "") === selectedCreator);
     const q = testSearch.toLowerCase();
     const matchesQuery =
       t.title.toLowerCase().includes(q) ||
       t.examName.toLowerCase().includes(q) ||
       t.category.toLowerCase().includes(q) ||
+      (t.createdByName || "").toLowerCase().includes(q) ||
       (t.sections || []).some((s) => s.name.toLowerCase().includes(q));
-    return matchesCategory && matchesTier && matchesQuery;
+    return matchesCategory && matchesTier && matchesCreator && matchesQuery;
   });
 
   const freeCount = testsList.filter((t) => t.isFree).length;
@@ -353,6 +374,11 @@ export default function AdminMockTestsPage() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
+          {adminUser && !fullDataAccess && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+              Own Data Only
+            </span>
+          )}
           <button
             type="button"
             onClick={() => void refreshMockTests(false)}
@@ -515,7 +541,7 @@ export default function AdminMockTestsPage() {
             ))}
           </div>
 
-          <div className="border-l border-slate-200 pl-2 ml-1 shrink-0">
+          <div className="border-l border-slate-200 pl-2 ml-1 shrink-0 flex items-center gap-2">
             <select
               value={selectedTier}
               onChange={(e) => setSelectedTier(e.target.value as "ALL" | "free" | "paid")}
@@ -525,6 +551,22 @@ export default function AdminMockTestsPage() {
               <option value="free">Free Starter</option>
               <option value="paid">Pro Pass</option>
             </select>
+
+            {fullDataAccess && creatorOptions.length > 0 && (
+              <select
+                value={selectedCreator}
+                onChange={(e) => setSelectedCreator(e.target.value)}
+                className="bg-slate-100 text-slate-700 text-xs font-bold py-1 px-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 cursor-pointer max-w-[190px]"
+              >
+                <option value="ALL">All Creators</option>
+                {creatorOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+                <option value="legacy">System / Legacy</option>
+              </select>
+            )}
           </div>
         </div>
       </div>
@@ -591,6 +633,12 @@ export default function AdminMockTestsPage() {
                     <span>{test.durationMinutes}m</span>
                     <span>&bull;</span>
                     <span>{test.totalMarks} Marks</span>
+                    {test.createdByName && (
+                      <>
+                        <span>&bull;</span>
+                        <span className="text-slate-700 font-semibold">By {test.createdByName}</span>
+                      </>
+                    )}
                   </div>
                   <div className="flex items-center justify-end pt-1">
                     <AdminActionButtons
@@ -600,7 +648,7 @@ export default function AdminMockTestsPage() {
                       onClone={() => handleCloneTest(test)}
                       onView={() => setViewingTest(test)}
                       onEdit={() => setEditingTest({ ...test, sections: [...sections] })}
-                      onDelete={() => void handleDeleteTest(test)}
+                      onDelete={allowDeleteTests ? () => void handleDeleteTest(test) : undefined}
                       isDeleting={deletingId === test.dbId}
                       itemLabel={test.title}
                     />
@@ -672,6 +720,7 @@ export default function AdminMockTestsPage() {
                         <div className="truncate">{test.title}</div>
                         <span className="text-[10px] text-slate-500 font-medium block mt-0.5">
                           Target: {test.examName}
+                          {test.createdByName ? ` • By ${test.createdByName}` : ""}
                         </span>
                       </td>
                       <td className="py-3 px-4">
@@ -746,7 +795,7 @@ export default function AdminMockTestsPage() {
                           onClone={() => handleCloneTest(test)}
                           onView={() => setViewingTest(test)}
                           onEdit={() => setEditingTest({ ...test, sections: [...sections] })}
-                          onDelete={() => void handleDeleteTest(test)}
+                          onDelete={allowDeleteTests ? () => void handleDeleteTest(test) : undefined}
                           isDeleting={deletingId === test.dbId}
                           itemLabel={test.title}
                         />

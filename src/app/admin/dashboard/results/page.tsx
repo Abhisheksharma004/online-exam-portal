@@ -22,7 +22,7 @@ export default function AdminResultsPage() {
   const [attemptTestFilter, setAttemptTestFilter] = useState("ALL");
   const [deletingAttemptId, setDeletingAttemptId] = useState<number | null>(null);
   const [clearingTestAttempts, setClearingTestAttempts] = useState(false);
-  const allowDeleteAttempts = canDeleteAttempts(adminUser?.role);
+  const allowDeleteAttempts = canDeleteAttempts(adminUser?.role, adminUser?.permissions);
 
   const filteredAdminAttempts = useMemo(() => {
     const q = attemptSearch.trim().toLowerCase();

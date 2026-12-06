@@ -11,16 +11,25 @@ import {
 } from "@/types/exam";
 import {
   AdminDataScope,
+  AdminEffectivePermissions,
   AdminNavSection,
   AdminRole,
   AdminUserMeta,
   canAccessAdminSection,
   canManageEnrollments,
+  getDefaultPermissions,
   normalizeAdminRole,
   normalizeDataScope,
+  resolveEffectivePermissions,
 } from "@/lib/adminRbac";
 
-export type { AdminNavSection, AdminRole, AdminDataScope, AdminUserMeta };
+export type {
+  AdminNavSection,
+  AdminRole,
+  AdminDataScope,
+  AdminEffectivePermissions,
+  AdminUserMeta,
+};
 
 export interface UiQuestionItem {
   id: number;
@@ -38,6 +47,8 @@ export interface UiQuestionItem {
   marks: number;
   negativeMarks: number;
   explanation: string;
+  createdByName?: string | null;
+  createdByRole?: string | null;
 }
 
 export type UiQuestionInput = Omit<UiQuestionItem, "id">;
@@ -128,6 +139,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [adminUser, setAdminUser] = useState<AdminUserMeta | null>(null);
   const [adminAuthReady, setAdminAuthReady] = useState<boolean>(false);
   const adminRoleRef = useRef<AdminRole>("admin");
+  const adminPermsRef = useRef<AdminEffectivePermissions>(getDefaultPermissions("admin"));
 
   // Real-time Mock Tests state backed by MySQL (zero hardcoded mock tests)
   const [testsList, setTestsList] = useState<MockTest[]>([]);
@@ -376,13 +388,19 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         if (data && data.authenticated && data.user && isMounted) {
           const role = normalizeAdminRole(data.user.role);
           const dataScope = normalizeDataScope(data.user.dataScope, role);
+          const permissions = resolveEffectivePermissions(role, data.user.permissions);
+          const isActive =
+            data.user.isActive === undefined ? true : Boolean(data.user.isActive);
           adminRoleRef.current = role;
+          adminPermsRef.current = permissions;
           setAdminUser({
             id: Number(data.user.id) || 0,
             name: String(data.user.name || "Jyoti Infotech Admin"),
             email: String(data.user.email || "jyotiinfotech.04@gmail.com"),
             role,
             dataScope,
+            isActive,
+            permissions,
           });
           setAdminAuthReady(true);
         } else {
@@ -409,7 +427,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   // Initial DB sync + real-time polling every 10s & focus sync
   useEffect(() => {
     if (!adminAuthReady) return;
-    const allowEnrollments = canManageEnrollments(adminRoleRef.current);
+    const allowEnrollments = canManageEnrollments(
+      adminRoleRef.current,
+      adminPermsRef.current
+    );
 
     const timer = setTimeout(() => {
       void refreshExamCategories(false);
@@ -428,7 +449,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         void refreshExamCategories(true);
         void refreshMockTests(true);
         void refreshQuestions(true);
-        if (canManageEnrollments(adminRoleRef.current)) {
+        if (canManageEnrollments(adminRoleRef.current, adminPermsRef.current)) {
           void refreshEnrollments(true);
         }
         void refreshAttempts(true);
@@ -439,7 +460,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       void refreshExamCategories(true);
       void refreshMockTests(true);
       void refreshQuestions(true);
-      if (canManageEnrollments(adminRoleRef.current)) {
+      if (canManageEnrollments(adminRoleRef.current, adminPermsRef.current)) {
         void refreshEnrollments(true);
       }
       void refreshAttempts(true);
@@ -610,7 +631,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const canAccessSection = useCallback(
     (section: AdminNavSection) => {
       if (!adminUser) return false;
-      return canAccessAdminSection(adminUser.role, section);
+      return canAccessAdminSection(adminUser.role, section, adminUser.permissions);
     },
     [adminUser]
   );

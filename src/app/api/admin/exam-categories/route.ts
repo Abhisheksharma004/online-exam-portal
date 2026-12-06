@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureExamCategoriesTable, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
 import { canManageCategories } from "@/lib/adminRbac";
 import {
   CategoryDbRow,
@@ -56,8 +57,8 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (!canManageCategories(admin.role)) {
-      return forbiddenResponse("Teachers cannot create exam categories.");
+    if (!canManageCategories(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to create exam categories.");
     }
 
     const body = await request.json();
@@ -103,6 +104,14 @@ export async function POST(request: NextRequest) {
     const category = createdRows[0]
       ? serializeCategoryRow(createdRows[0], studentRows)
       : null;
+
+    await recordAdminAuditLog(
+      admin,
+      "CREATE_CATEGORY",
+      "exam_category",
+      result.insertId,
+      `Created category "${name}" (${code})`
+    );
 
     return NextResponse.json(
       {

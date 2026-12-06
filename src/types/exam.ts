@@ -23,6 +23,9 @@ export interface MockTest {
   enrolledCount?: number;
   rating: number;
   tag: string;
+  createdBy?: number | null;
+  createdByName?: string | null;
+  createdByRole?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureQuestionsTable, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
-import { isFullDataAccess } from "@/lib/adminRbac";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
+import { canDeleteQuestions, isFullDataAccess } from "@/lib/adminRbac";
 import {
   computePerQuestionMarks,
   fetchAllQuestionsFromDb,
@@ -27,6 +28,9 @@ export async function GET(request: NextRequest) {
         { success: false, error: "Unauthorized admin session." },
         { status: 401 }
       );
+    }
+    if (!canDeleteQuestions(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to delete questions.");
     }
 
     await ensureQuestionsTable();
@@ -58,6 +62,9 @@ export async function POST(request: NextRequest) {
         { success: false, error: "Unauthorized admin session." },
         { status: 401 }
       );
+    }
+    if (!canDeleteQuestions(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to delete questions.");
     }
 
     const body = await request.json();
@@ -187,6 +194,15 @@ export async function POST(request: NextRequest) {
     }
 
     const savedQuestions = await fetchAllQuestionsFromDb(mockTestId);
+
+    await recordAdminAuditLog(
+      admin,
+      "SAVE_QUESTIONS",
+      "question",
+      mockTestId,
+      `Saved ${savedQuestions.length} question(s) for test #${mockTestId}`
+    );
+
     return NextResponse.json(
       {
         success: true,
@@ -212,6 +228,9 @@ export async function DELETE(request: NextRequest) {
         { success: false, error: "Unauthorized admin session." },
         { status: 401 }
       );
+    }
+    if (!canDeleteQuestions(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to delete questions.");
     }
 
     const mockTestIdParam = request.nextUrl.searchParams.get("mockTestId");
@@ -239,6 +258,14 @@ export async function DELETE(request: NextRequest) {
     const [result] = await pool.query<mysql.ResultSetHeader>(
       "DELETE FROM mock_test_questions WHERE mock_test_id = ?",
       [mockTestId]
+    );
+
+    await recordAdminAuditLog(
+      admin,
+      "DELETE_QUESTIONS_BULK",
+      "question",
+      mockTestId,
+      `Deleted ${result.affectedRows} question(s) from test #${mockTestId}`
     );
 
     return NextResponse.json({

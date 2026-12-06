@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { getPool, hashPassword, initDb } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
 import {
   canManageUsers,
   normalizeAdminRole,
   normalizeDataScope,
+  resolveEffectivePermissions,
 } from "@/lib/adminRbac";
 
 const ALLOWED_ROLES = new Set(["admin", "super_admin", "teacher"]);
@@ -16,6 +18,8 @@ interface AdminUserRow extends mysql.RowDataPacket {
   email: string;
   role: string;
   data_scope?: string | null;
+  is_active?: number | boolean | null;
+  permissions_json?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -37,19 +41,23 @@ export async function GET(request: NextRequest) {
     const pool = await getPool();
 
     const [adminRows] = await pool.query<AdminUserRow[]>(
-      `SELECT id, name, email, role, data_scope, created_at, updated_at
+      `SELECT id, name, email, role, data_scope, is_active, permissions_json, created_at, updated_at
        FROM admin_users
        ORDER BY id ASC`
     );
 
     const users = adminRows.map((a) => {
       const role = normalizeAdminRole(a.role);
+      const isActive =
+        a.is_active === undefined || a.is_active === null ? true : Boolean(a.is_active);
       return {
         id: Number(a.id),
         name: String(a.name),
         email: String(a.email),
         role,
         dataScope: normalizeDataScope(a.data_scope, role),
+        isActive,
+        permissions: resolveEffectivePermissions(role, a.permissions_json),
         isSelf: Number(a.id) === admin.id,
         createdAt: a.created_at ? new Date(a.created_at).toISOString() : new Date().toISOString(),
         updatedAt: a.updated_at ? new Date(a.updated_at).toISOString() : new Date().toISOString(),
@@ -86,7 +94,11 @@ export async function POST(request: NextRequest) {
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";
-    const rawRole = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
+    const rawRole =
+      typeof body?.role === "string" && body.role.trim()
+        ? body.role.trim().toLowerCase()
+        : "admin";
+
     if (!ALLOWED_ROLES.has(rawRole)) {
       return NextResponse.json(
         { success: false, error: "Role must be Admin, Super Admin, or Teacher." },
@@ -95,6 +107,9 @@ export async function POST(request: NextRequest) {
     }
     const role = normalizeAdminRole(rawRole);
     const dataScope = normalizeDataScope(body?.dataScope, role);
+    const isActive = typeof body?.isActive === "boolean" ? body.isActive : true;
+    const effectivePerms = resolveEffectivePermissions(role, body?.permissions);
+    const permissionsJson = role === "super_admin" ? null : JSON.stringify(effectivePerms);
 
     if (!name || name.length < 2) {
       return NextResponse.json(
@@ -130,8 +145,17 @@ export async function POST(request: NextRequest) {
     }
 
     const [res] = await pool.query<mysql.ResultSetHeader>(
-      "INSERT INTO admin_users (name, email, role, data_scope, password_hash) VALUES (?, ?, ?, ?, ?)",
-      [name, email, role, dataScope, hashPassword(password)]
+      `INSERT INTO admin_users (name, email, role, data_scope, is_active, permissions_json, password_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [name, email, role, dataScope, isActive ? 1 : 0, permissionsJson, hashPassword(password)]
+    );
+
+    await recordAdminAuditLog(
+      admin,
+      "CREATE_USER",
+      "admin_user",
+      res.insertId,
+      `Created ${role} "${name}" (${email}) • scope=${dataScope} • active=${isActive}`
     );
 
     return NextResponse.json(
@@ -168,8 +192,12 @@ export async function PATCH(request: NextRequest) {
     const id = Number(body?.id);
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const rawRole = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
+    const rawRole =
+      typeof body?.role === "string" && body.role.trim()
+        ? body.role.trim().toLowerCase()
+        : "admin";
     const newPassword = typeof body?.password === "string" ? body.password : "";
+
     if (!ALLOWED_ROLES.has(rawRole)) {
       return NextResponse.json(
         { success: false, error: "Role must be Admin, Super Admin, or Teacher." },
@@ -178,6 +206,9 @@ export async function PATCH(request: NextRequest) {
     }
     const role = normalizeAdminRole(rawRole);
     const dataScope = normalizeDataScope(body?.dataScope, role);
+    const isActive = typeof body?.isActive === "boolean" ? body.isActive : true;
+    const effectivePerms = resolveEffectivePermissions(role, body?.permissions);
+    const permissionsJson = role === "super_admin" ? null : JSON.stringify(effectivePerms);
 
     if (id === admin.id && role !== "super_admin") {
       return NextResponse.json(
@@ -185,9 +216,18 @@ export async function PATCH(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (id === admin.id && !isActive) {
+      return NextResponse.json(
+        { success: false, error: "You cannot suspend your own signed-in account." },
+        { status: 400 }
+      );
+    }
 
     if (!Number.isInteger(id) || id <= 0) {
-      return NextResponse.json({ success: false, error: "Valid user ID is required." }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "Valid user ID is required." },
+        { status: 400 }
+      );
     }
     if (!name || name.length < 2) {
       return NextResponse.json(
@@ -224,15 +264,27 @@ export async function PATCH(request: NextRequest) {
 
     if (newPassword) {
       await pool.query(
-        "UPDATE admin_users SET name = ?, email = ?, role = ?, data_scope = ?, password_hash = ? WHERE id = ?",
-        [name, email, role, dataScope, hashPassword(newPassword), id]
+        `UPDATE admin_users
+         SET name = ?, email = ?, role = ?, data_scope = ?, is_active = ?, permissions_json = ?, password_hash = ?
+         WHERE id = ?`,
+        [name, email, role, dataScope, isActive ? 1 : 0, permissionsJson, hashPassword(newPassword), id]
       );
     } else {
       await pool.query(
-        "UPDATE admin_users SET name = ?, email = ?, role = ?, data_scope = ? WHERE id = ?",
-        [name, email, role, dataScope, id]
+        `UPDATE admin_users
+         SET name = ?, email = ?, role = ?, data_scope = ?, is_active = ?, permissions_json = ?
+         WHERE id = ?`,
+        [name, email, role, dataScope, isActive ? 1 : 0, permissionsJson, id]
       );
     }
+
+    await recordAdminAuditLog(
+      admin,
+      "UPDATE_USER",
+      "admin_user",
+      id,
+      `Updated "${name}" (${email}) • role=${role} • scope=${dataScope} • active=${isActive}${newPassword ? " • password reset" : ""}`
+    );
 
     return NextResponse.json({
       success: true,
@@ -262,7 +314,10 @@ export async function DELETE(request: NextRequest) {
 
     const id = Number(request.nextUrl.searchParams.get("id"));
     if (!Number.isInteger(id) || id <= 0) {
-      return NextResponse.json({ success: false, error: "Valid user ID is required." }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "Valid user ID is required." },
+        { status: 400 }
+      );
     }
 
     if (id === admin.id) {
@@ -285,9 +340,27 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    const [res] = await pool.query<mysql.ResultSetHeader>("DELETE FROM admin_users WHERE id = ?", [id]);
+    const [targetRows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT name, email, role FROM admin_users WHERE id = ? LIMIT 1",
+      [id]
+    );
+
+    const [res] = await pool.query<mysql.ResultSetHeader>(
+      "DELETE FROM admin_users WHERE id = ?",
+      [id]
+    );
     if (res.affectedRows === 0) {
       return NextResponse.json({ success: false, error: "User not found." }, { status: 404 });
+    }
+
+    if (targetRows[0]) {
+      await recordAdminAuditLog(
+        admin,
+        "DELETE_USER",
+        "admin_user",
+        id,
+        `Deleted ${String(targetRows[0].role)} "${String(targetRows[0].name)}" (${String(targetRows[0].email)})`
+      );
     }
 
     return NextResponse.json({ success: true, message: "User deleted." });

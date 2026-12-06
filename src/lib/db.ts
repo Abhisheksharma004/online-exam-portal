@@ -14,6 +14,7 @@ const dbConfig = {
 declare global {
   var _mysqlPool: mysql.Pool | undefined;
   var _mysqlInitPromises: Record<string, Promise<void> | undefined> | undefined;
+  var _mysqlDbSchemaVersion: number | undefined;
   var _mysqlDbInitialized: boolean | undefined;
   var _mysqlCategoriesInitialized: boolean | undefined;
   var _mysqlMockTestsInitialized: boolean | undefined;
@@ -24,6 +25,7 @@ declare global {
   var _mysqlBookmarksInitialized: boolean | undefined;
   var _mysqlPasswordResetsInitialized: boolean | undefined;
   var _mysqlAdminPasswordResetsInitialized: boolean | undefined;
+  var _mysqlAuditLogsInitialized: boolean | undefined;
 }
 
 const OTP_SECRET = process.env.OTP_SECRET || process.env.MYSQL_PASSWORD || "yet_student_otp_hmac_key";
@@ -136,10 +138,13 @@ async function ensureColumnExists(
   }
 }
 
+const DB_SCHEMA_VERSION = 3;
+
 export async function initDb(): Promise<void> {
   return runSingleFlight(
-    () => Boolean(global._mysqlDbInitialized),
+    () => global._mysqlDbSchemaVersion === DB_SCHEMA_VERSION,
     () => {
+      global._mysqlDbSchemaVersion = DB_SCHEMA_VERSION;
       global._mysqlDbInitialized = true;
     },
     "initDb",
@@ -171,6 +176,8 @@ export async function initDb(): Promise<void> {
       name VARCHAR(100) NOT NULL DEFAULT 'Admin Controller',
       role VARCHAR(50) NOT NULL DEFAULT 'super_admin',
       data_scope VARCHAR(20) NOT NULL DEFAULT 'all',
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      permissions_json TEXT NULL DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -237,6 +244,18 @@ export async function initDb(): Promise<void> {
     "admin_users",
     "data_scope",
     "ALTER TABLE admin_users ADD COLUMN data_scope VARCHAR(20) NOT NULL DEFAULT 'all' AFTER role"
+  );
+  await ensureColumnExists(
+    pool,
+    "admin_users",
+    "is_active",
+    "ALTER TABLE admin_users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE AFTER data_scope"
+  );
+  await ensureColumnExists(
+    pool,
+    "admin_users",
+    "permissions_json",
+    "ALTER TABLE admin_users ADD COLUMN permissions_json TEXT NULL DEFAULT NULL AFTER is_active"
   );
 
   // 3. Seed requested Admin User
@@ -602,4 +621,38 @@ export async function ensureAdminPasswordResetsTable(): Promise<void> {
   `);
 
   global._mysqlAdminPasswordResetsInitialized = true;
+}
+
+/**
+ * Ensures admin_audit_logs table exists across hot reloads.
+ */
+export async function ensureAuditLogsTable(): Promise<void> {
+  return runSingleFlight(
+    () => Boolean(global._mysqlAuditLogsInitialized),
+    () => {
+      global._mysqlAuditLogsInitialized = true;
+    },
+    "ensureAuditLogsTable",
+    async () => {
+      await initDb();
+      const pool = await getPool();
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS admin_audit_logs (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          admin_id INT NULL DEFAULT NULL,
+          admin_name VARCHAR(120) NOT NULL,
+          admin_email VARCHAR(191) NOT NULL,
+          admin_role VARCHAR(50) NOT NULL,
+          action VARCHAR(60) NOT NULL,
+          entity_type VARCHAR(60) NOT NULL,
+          entity_id VARCHAR(60) NULL DEFAULT NULL,
+          details TEXT NULL DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_audit_admin (admin_id),
+          INDEX idx_audit_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+    }
+  );
 }

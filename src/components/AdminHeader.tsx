@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useAdmin } from "@/context/AdminContext";
 import { getAdminRoleMeta, getDataScopeMeta } from "@/lib/adminRbac";
+import { toast } from "@/components/ToastProvider";
 
 export interface AdminHeaderProps {
   adminUser: {
@@ -38,6 +39,44 @@ export default function AdminHeader({
 
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [isUpdatingPw, setIsUpdatingPw] = useState(false);
+
+  const handleChangeOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    setIsUpdatingPw(true);
+    try {
+      const res = await fetch("/api/admin/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update password.");
+      }
+      toast.success(data.message || "Password updated.");
+      setPwModalOpen(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update password.");
+    } finally {
+      setIsUpdatingPw(false);
+    }
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -340,6 +379,19 @@ export default function AdminHeader({
                       </svg>
                       <span>Results &amp; Ranks</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminMenuOpen(false);
+                        setPwModalOpen(true);
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded-md hover:bg-slate-50 font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                    >
+                      <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                      <span>Change My Password</span>
+                    </button>
                     <Link
                       href="/"
                       onClick={() => setAdminMenuOpen(false)}
@@ -369,6 +421,80 @@ export default function AdminHeader({
           </div>
         </div>
       </div>
+
+      {/* Change Own Password Modal */}
+      {pwModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => void handleChangeOwnPassword(e)}
+            className="bg-white rounded-lg max-w-sm w-full p-5 sm:p-6 shadow-xl border border-red-100 space-y-4 animate-in fade-in zoom-in-95 duration-150 text-xs"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-black text-slate-900">Change My Password</h3>
+              <button
+                type="button"
+                onClick={() => setPwModalOpen(false)}
+                className="text-slate-400 hover:text-red-600 text-lg font-bold cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Current Password *</label>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full p-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">New Password *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                  className="w-full p-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Confirm New Password *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full p-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500"
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPwModalOpen(false)}
+                className="px-3.5 py-2 rounded-md border border-slate-200 text-slate-600 font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isUpdatingPw}
+                className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isUpdatingPw ? "Updating..." : "Update Password"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </header>
   );
 }

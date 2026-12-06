@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureExamCategoriesTable, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
 import { canManageCategories, isFullDataAccess } from "@/lib/adminRbac";
 import {
   CategoryDbRow,
@@ -21,8 +22,8 @@ export async function PATCH(
         { status: 401 }
       );
     }
-    if (!canManageCategories(admin.role)) {
-      return forbiddenResponse("Teachers cannot modify exam categories.");
+    if (!canManageCategories(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to modify exam categories.");
     }
 
     const { id } = await context.params;
@@ -105,6 +106,14 @@ export async function PATCH(
       ? serializeCategoryRow(updatedRows[0], studentRows)
       : null;
 
+    await recordAdminAuditLog(
+      admin,
+      "UPDATE_CATEGORY",
+      "exam_category",
+      categoryId,
+      `Updated category "${name}" (${code})`
+    );
+
     return NextResponse.json({
       success: true,
       message: "Exam category updated in database.",
@@ -131,8 +140,8 @@ export async function DELETE(
         { status: 401 }
       );
     }
-    if (!canManageCategories(admin.role)) {
-      return forbiddenResponse("Teachers cannot delete exam categories.");
+    if (!canManageCategories(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to delete exam categories.");
     }
 
     const { id } = await context.params;
@@ -172,6 +181,14 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    await recordAdminAuditLog(
+      admin,
+      "DELETE_CATEGORY",
+      "exam_category",
+      categoryId,
+      `Deleted category #${categoryId}`
+    );
 
     return NextResponse.json({
       success: true,

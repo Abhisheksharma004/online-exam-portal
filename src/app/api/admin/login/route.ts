@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getPool, initDb, verifyPassword } from "@/lib/db";
-import { normalizeAdminRole, normalizeDataScope } from "@/lib/adminRbac";
+import {
+  normalizeAdminRole,
+  normalizeDataScope,
+  resolveEffectivePermissions,
+} from "@/lib/adminRbac";
+import { createAdminSessionToken } from "@/lib/adminAuth";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
 import mysql from "mysql2/promise";
 
 export async function POST(request: NextRequest) {
@@ -26,7 +32,6 @@ export async function POST(request: NextRequest) {
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // 1. Ensure database and admin table exist
     try {
       await initDb();
     } catch (dbInitErr) {
@@ -40,10 +45,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Query admin user from MySQL database
     const pool = await getPool();
     const [rows] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT id, email, password_hash, name, role, data_scope FROM admin_users WHERE LOWER(email) = ? LIMIT 1",
+      `SELECT id, email, password_hash, name, role, data_scope, is_active, permissions_json
+       FROM admin_users
+       WHERE LOWER(email) = ?
+       LIMIT 1`,
       [cleanEmail]
     );
 
@@ -56,7 +63,6 @@ export async function POST(request: NextRequest) {
 
     const user = rows[0];
 
-    // 3. Verify password hash
     const isPasswordValid = verifyPassword(password, user.password_hash);
     if (!isPasswordValid) {
       return NextResponse.json(
@@ -65,21 +71,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isActive =
+      user.is_active === undefined || user.is_active === null ? true : Boolean(user.is_active);
+    if (!isActive) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Your console account has been suspended. Contact a Super Admin.",
+        },
+        { status: 403 }
+      );
+    }
+
     const normalizedRole = normalizeAdminRole(user.role);
     const effectiveScope = normalizeDataScope(user.data_scope, normalizedRole);
+    const permissions = resolveEffectivePermissions(normalizedRole, user.permissions_json);
 
-    // 4. Create secure session token
-    const tokenPayload = {
-      userId: user.id,
-      email: user.email,
-      name: user.name,
-      role: normalizedRole,
-      dataScope: effectiveScope,
-      loginTime: Date.now(),
-    };
-    const sessionToken = Buffer.from(JSON.stringify(tokenPayload)).toString("base64url");
+    const ttlMs = rememberSession ? 1000 * 60 * 60 * 24 * 7 : 1000 * 60 * 60 * 24;
+    const sessionToken = createAdminSessionToken(
+      {
+        userId: Number(user.id),
+        email: String(user.email),
+        role: normalizedRole,
+      },
+      ttlMs
+    );
 
-    // 5. Set HTTP-Only Cookie (7-day persistent if remembered, otherwise session cookie)
     const cookieStore = await cookies();
     cookieStore.set("yet_admin_session", sessionToken, {
       httpOnly: true,
@@ -89,15 +106,30 @@ export async function POST(request: NextRequest) {
       ...(rememberSession ? { maxAge: 60 * 60 * 24 * 7 } : {}),
     });
 
+    await recordAdminAuditLog(
+      {
+        id: Number(user.id),
+        name: String(user.name),
+        email: String(user.email),
+        role: normalizedRole,
+      },
+      "LOGIN",
+      "auth",
+      user.id,
+      `Signed in (${rememberSession ? "remembered 7d" : "session"})`
+    );
+
     return NextResponse.json({
       success: true,
       message: "Admin authenticated successfully.",
       user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
+        id: Number(user.id),
+        email: String(user.email),
+        name: String(user.name),
         role: normalizedRole,
         dataScope: effectiveScope,
+        isActive,
+        permissions,
       },
     });
   } catch (error: unknown) {

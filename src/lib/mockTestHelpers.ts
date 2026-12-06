@@ -20,6 +20,8 @@ export interface MockTestDbRow extends mysql.RowDataPacket {
   rating: number | string;
   tag: string;
   created_by?: number | null;
+  created_by_name?: string | null;
+  created_by_role?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -70,6 +72,9 @@ export function serializeMockTestRow(
     enrolledCount: Number(row.enrolled_count) || 0,
     rating: Number(row.rating) || 5.0,
     tag: String(row.tag || "Live Now"),
+    createdBy: row.created_by !== undefined && row.created_by !== null ? Number(row.created_by) : null,
+    createdByName: row.created_by_name ? String(row.created_by_name) : null,
+    createdByRole: row.created_by_role ? String(row.created_by_role) : null,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -92,9 +97,11 @@ export async function fetchAllMockTestsFromDb(
     `SELECT m.id, m.slug, m.title, m.category_code, m.exam_name, m.total_questions,
             m.total_duration_minutes, m.total_marks, m.negative_marking, m.is_free,
             m.languages, m.participants, m.rating, m.tag, m.created_by, m.created_at, m.updated_at,
+            au.name AS created_by_name, au.role AS created_by_role,
             COALESCE(qc.saved_count, 0) AS saved_questions_count,
             COALESCE(ec.enrolled_count, 0) AS enrolled_count
      FROM mock_tests m
+     LEFT JOIN admin_users au ON au.id = m.created_by
      LEFT JOIN (
        SELECT mock_test_id, COUNT(*) AS saved_count
        FROM mock_test_questions
@@ -128,10 +135,12 @@ export async function fetchSingleMockTestFromDb(testId: number): Promise<MockTes
   const [testRows] = await pool.query<MockTestDbRow[]>(
     `SELECT m.id, m.slug, m.title, m.category_code, m.exam_name, m.total_questions,
             m.total_duration_minutes, m.total_marks, m.negative_marking, m.is_free,
-            m.languages, m.participants, m.rating, m.tag, m.created_at, m.updated_at,
+            m.languages, m.participants, m.rating, m.tag, m.created_by, m.created_at, m.updated_at,
+            au.name AS created_by_name, au.role AS created_by_role,
             (SELECT COUNT(*) FROM mock_test_questions q WHERE q.mock_test_id = m.id) AS saved_questions_count,
             (SELECT COUNT(*) FROM mock_test_enrollments e WHERE e.mock_test_id = m.id) AS enrolled_count
      FROM mock_tests m
+     LEFT JOIN admin_users au ON au.id = m.created_by
      WHERE m.id = ?
      LIMIT 1`,
     [testId]

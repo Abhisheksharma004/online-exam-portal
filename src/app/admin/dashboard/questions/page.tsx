@@ -7,6 +7,7 @@ import { toast } from "@/components/ToastProvider";
 import { useAdmin, UiQuestionItem } from "@/context/AdminContext";
 import { MockTest } from "@/types/exam";
 import AdminActionButtons from "@/components/AdminActionButtons";
+import { canDeleteQuestions, getAdminRoleMeta, isFullDataAccess } from "@/lib/adminRbac";
 
 const getOptionLabel = (idx: number) => String.fromCharCode(65 + idx);
 
@@ -20,6 +21,7 @@ function formatNegBadge(raw?: string): { hasNeg: boolean; text: string } {
 export default function AdminQuestionsPage() {
   const router = useRouter();
   const {
+    adminUser,
     examCategories,
     testsList,
     testsLoading,
@@ -30,11 +32,26 @@ export default function AdminQuestionsPage() {
     deleteTestQuestionsBulk,
     deleteUiQuestion,
   } = useAdmin();
+  const fullDataAccess = adminUser ? isFullDataAccess(adminUser) : true;
+  const allowDeleteQuestions = canDeleteQuestions(adminUser?.role, adminUser?.permissions);
 
   // Filter Bar State
   const [searchQuery, setSearchQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState("ALL"); // ALL | COMPLETED | PARTIAL | EMPTY
+  const [filterCreator, setFilterCreator] = useState("ALL");
+
+  const creatorOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of testsList) {
+      if (t.createdBy && t.createdByName) {
+        const key = String(t.createdBy);
+        const roleLabel = t.createdByRole ? ` (${getAdminRoleMeta(t.createdByRole).label})` : "";
+        map.set(key, `${t.createdByName}${roleLabel}`);
+      }
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [testsList]);
 
   // View Mock Test Questions Modal State
   const [viewingTest, setViewingTest] = useState<MockTest | null>(null);
@@ -77,16 +94,24 @@ export default function AdminQuestionsPage() {
         return false;
       }
 
+      if (filterCreator !== "ALL") {
+        if (filterCreator === "legacy" && t.createdBy) return false;
+        if (filterCreator !== "legacy" && String(t.createdBy || "") !== filterCreator) {
+          return false;
+        }
+      }
+
       if (!query) return true;
       const sectionNames = (t.sections || []).map((s) => s.name).join(" ").toLowerCase();
       return (
         t.title.toLowerCase().includes(query) ||
         t.category.toLowerCase().includes(query) ||
         t.examName.toLowerCase().includes(query) ||
+        (t.createdByName || "").toLowerCase().includes(query) ||
         sectionNames.includes(query)
       );
     });
-  }, [testsList, questionsByTestMap, filterCategory, filterStatus, searchQuery]);
+  }, [testsList, questionsByTestMap, filterCategory, filterStatus, filterCreator, searchQuery]);
 
   const testsWithQuestionsCount = useMemo(
     () =>
@@ -169,15 +194,22 @@ export default function AdminQuestionsPage() {
           </p>
         </div>
 
-        <Link
-          href="/admin/dashboard/questions/new"
-          className="px-3.5 py-2 rounded-md bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-        >
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-          </svg>
-          <span>Add New Question</span>
-        </Link>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {adminUser && !fullDataAccess && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+              Own Data Only
+            </span>
+          )}
+          <Link
+            href="/admin/dashboard/questions/new"
+            className="px-3.5 py-2 rounded-md bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Add New Question</span>
+          </Link>
+        </div>
       </div>
 
       {/* 4 Core KPI Cards */}
@@ -271,7 +303,7 @@ export default function AdminQuestionsPage() {
           )}
         </div>
 
-        <div className="lg:col-span-4">
+        <div className={fullDataAccess && creatorOptions.length > 0 ? "lg:col-span-3" : "lg:col-span-4"}>
           <select
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
@@ -286,7 +318,7 @@ export default function AdminQuestionsPage() {
           </select>
         </div>
 
-        <div className="lg:col-span-3">
+        <div className={fullDataAccess && creatorOptions.length > 0 ? "lg:col-span-2" : "lg:col-span-3"}>
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
@@ -297,6 +329,24 @@ export default function AdminQuestionsPage() {
             <option value="PARTIAL">In Progress (Partial Qs)</option>
           </select>
         </div>
+
+        {fullDataAccess && creatorOptions.length > 0 && (
+          <div className="lg:col-span-2">
+            <select
+              value={filterCreator}
+              onChange={(e) => setFilterCreator(e.target.value)}
+              className="w-full bg-slate-50 text-slate-700 text-xs font-bold py-1.5 px-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 cursor-pointer"
+            >
+              <option value="ALL">All Creators</option>
+              {creatorOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+              <option value="legacy">System / Legacy</option>
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Mock Test-Based Question Bank Table (Compact Single Rows) */}
@@ -387,12 +437,19 @@ export default function AdminQuestionsPage() {
                           <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] shrink-0">
                             {t.category}
                           </span>
-                          <span
-                            title={`${t.title} (${t.examName})`}
-                            className="font-bold text-slate-900 truncate"
-                          >
-                            {t.title}
-                          </span>
+                          <div className="min-w-0">
+                            <div
+                              title={`${t.title} (${t.examName})`}
+                              className="font-bold text-slate-900 truncate"
+                            >
+                              {t.title}
+                            </div>
+                            {t.createdByName && (
+                              <div className="text-[10px] text-slate-500 truncate">
+                                By {t.createdByName}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
                       <td className="py-2 px-3 whitespace-nowrap">
@@ -436,7 +493,11 @@ export default function AdminQuestionsPage() {
                           onEdit={() =>
                             router.push(`/admin/dashboard/questions/new?testId=${testKey}`)
                           }
-                          onDelete={() => void handleClearTestQuestions(t, savedCount)}
+                          onDelete={
+                            allowDeleteQuestions
+                              ? () => void handleClearTestQuestions(t, savedCount)
+                              : undefined
+                          }
                           isDeleting={deletingTestId === testKey}
                           itemLabel={`${t.title} Questions`}
                         />
@@ -549,13 +610,15 @@ export default function AdminQuestionsPage() {
                           #Q-{item.id}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteSingleQuestion(item)}
-                        className="px-2 py-0.5 rounded border border-red-200 bg-red-50/70 hover:bg-red-600 hover:text-white text-red-600 font-bold text-[10px] transition cursor-pointer shrink-0"
-                      >
-                        Delete
-                      </button>
+                      {allowDeleteQuestions && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteSingleQuestion(item)}
+                          className="px-2 py-0.5 rounded border border-red-200 bg-red-50/70 hover:bg-red-600 hover:text-white text-red-600 font-bold text-[10px] transition cursor-pointer shrink-0"
+                        >
+                          Delete
+                        </button>
+                      )}
                     </div>
 
                     <p className="font-bold text-slate-900 text-xs leading-relaxed">

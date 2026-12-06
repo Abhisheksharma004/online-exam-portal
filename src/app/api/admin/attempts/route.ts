@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureAttemptsTable, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
 import { canDeleteAttempts, isFullDataAccess } from "@/lib/adminRbac";
 import { AdminAttemptRecord } from "@/types/exam";
 
@@ -146,8 +147,8 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (!canDeleteAttempts(admin.role)) {
-      return forbiddenResponse("Teachers cannot delete student attempt records.");
+    if (!canDeleteAttempts(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to delete student attempt records.");
     }
 
     await ensureAttemptsTable();
@@ -189,6 +190,14 @@ export async function DELETE(request: NextRequest) {
         [mockTestId]
       );
 
+      await recordAdminAuditLog(
+        admin,
+        "DELETE_ATTEMPT",
+        "attempt",
+        attemptId,
+        `Deleted attempt #${attemptId} for test #${mockTestId}`
+      );
+
       return NextResponse.json({
         success: true,
         deletedAttemptId: attemptId,
@@ -216,6 +225,14 @@ export async function DELETE(request: NextRequest) {
 
       await pool.query("DELETE FROM mock_test_attempts WHERE mock_test_id = ?", [mockTestId]);
       await pool.query("UPDATE mock_tests SET participants = 0 WHERE id = ?", [mockTestId]);
+
+      await recordAdminAuditLog(
+        admin,
+        "CLEAR_TEST_ATTEMPTS",
+        "attempt",
+        mockTestId,
+        `Cleared all attempts for test #${mockTestId}`
+      );
 
       return NextResponse.json({
         success: true,

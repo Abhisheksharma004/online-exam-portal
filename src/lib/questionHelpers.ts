@@ -21,6 +21,8 @@ export interface QuestionRecord {
   marks: number;
   negativeMarks: number;
   explanation: string;
+  createdByName?: string | null;
+  createdByRole?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -39,6 +41,8 @@ export interface QuestionDbRow extends mysql.RowDataPacket {
   languages: string;
   explanation?: string | null;
   created_by?: number | null;
+  created_by_name?: string | null;
+  created_by_role?: string | null;
   mock_test_title: string;
   created_at: Date | string;
   updated_at: Date | string;
@@ -78,6 +82,8 @@ export function serializeQuestionRow(row: QuestionDbRow): QuestionRecord {
     marks: Number(row.marks) || 0,
     negativeMarks: Number(row.negative_marks) || 0,
     explanation: String(row.explanation || ""),
+    createdByName: row.created_by_name ? String(row.created_by_name) : null,
+    createdByRole: row.created_by_role ? String(row.created_by_role) : null,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
   };
@@ -110,9 +116,11 @@ export async function fetchAllQuestionsFromDb(
     `SELECT q.id, q.mock_test_id, q.category_code, q.section_name, q.slot_index,
             q.question_text, q.options_json, q.correct_option, q.marks, q.negative_marks,
             q.languages, q.explanation, q.created_by, q.created_at, q.updated_at,
-            m.title AS mock_test_title
+            m.title AS mock_test_title,
+            au.name AS created_by_name, au.role AS created_by_role
      FROM mock_test_questions q
      INNER JOIN mock_tests m ON q.mock_test_id = m.id
+     LEFT JOIN admin_users au ON au.id = COALESCE(q.created_by, m.created_by)
      ${whereClause}
      ORDER BY q.mock_test_id DESC, q.id ASC`,
     params

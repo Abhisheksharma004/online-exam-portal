@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureMockTestsTables, getPool } from "@/lib/db";
 import { verifyAdminSession } from "@/lib/adminAuth";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
 import { isFullDataAccess } from "@/lib/adminRbac";
 import {
   fetchAllMockTestsFromDb,
@@ -157,6 +158,14 @@ export async function POST(request: NextRequest) {
     }
 
     const createdTest = await fetchSingleMockTestFromDb(insertedId);
+
+    await recordAdminAuditLog(
+      admin,
+      "CREATE_MOCK_TEST",
+      "mock_test",
+      insertedId,
+      `Published mock test "${title}" (${category})`
+    );
 
     return NextResponse.json(
       {

@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
           name: admin.name,
           role: admin.role,
           dataScope: admin.dataScope,
+          isActive: admin.isActive,
+          permissions: admin.permissions,
         },
       },
       { headers: { "Cache-Control": "no-store" } }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureQuestionsTable, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
-import { isFullDataAccess } from "@/lib/adminRbac";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
+import { canDeleteQuestions, isFullDataAccess } from "@/lib/adminRbac";
 
 export async function DELETE(
   request: NextRequest,
@@ -15,6 +16,9 @@ export async function DELETE(
         { success: false, error: "Unauthorized admin session." },
         { status: 401 }
       );
+    }
+    if (!canDeleteQuestions(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to delete questions.");
     }
 
     const { id } = await context.params;
@@ -61,6 +65,14 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    await recordAdminAuditLog(
+      admin,
+      "DELETE_QUESTION",
+      "question",
+      questionId,
+      `Deleted question #Q-${questionId}`
+    );
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

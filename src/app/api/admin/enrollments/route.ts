@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureAttemptsTable, ensureEnrollmentsTable, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { recordAdminAuditLog } from "@/lib/adminAudit";
 import { canManageEnrollments, isFullDataAccess } from "@/lib/adminRbac";
 import { EnrolledTestSummary, RegisteredStudentSummary, StudentEnrollmentGroup } from "@/types/exam";
 
@@ -36,8 +37,8 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (!canManageEnrollments(admin.role)) {
-      return forbiddenResponse("Teachers do not have access to Aspirants Directory.");
+    if (!canManageEnrollments(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have access to Aspirants Directory.");
     }
 
     await ensureEnrollmentsTable();
@@ -182,8 +183,8 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (!canManageEnrollments(admin.role)) {
-      return forbiddenResponse("Teachers cannot remove student enrollments.");
+    if (!canManageEnrollments(admin.role, admin.permissions)) {
+      return forbiddenResponse("You do not have permission to remove student enrollments.");
     }
 
     const enrollmentIdParam = request.nextUrl.searchParams.get("enrollmentId");
@@ -216,6 +217,14 @@ export async function DELETE(request: NextRequest) {
     }
 
     await pool.query("DELETE FROM mock_test_enrollments WHERE id = ?", [enrollmentId]);
+
+    await recordAdminAuditLog(
+      admin,
+      "DELETE_ENROLLMENT",
+      "enrollment",
+      enrollmentId,
+      `Removed enrollment #${enrollmentId}`
+    );
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
