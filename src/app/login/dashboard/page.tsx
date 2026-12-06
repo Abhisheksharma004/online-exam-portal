@@ -1053,7 +1053,11 @@ export default function StudentDashboardPage() {
             {/* Left: Brand & Desktop Collapse */}
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               {/* Brand Logo Link */}
-              <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+              <Link
+                href="/login/dashboard"
+                onClick={() => setActiveSection("overview")}
+                className="flex items-center gap-2 sm:gap-2.5 group min-w-0"
+              >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-red-600 to-red-800 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
                   <Image
                     src="/logo.png"
@@ -1068,9 +1072,8 @@ export default function StudentDashboardPage() {
                   <div className="text-xs sm:text-base font-black tracking-tight text-gray-900 leading-none truncate">
                     YOUR EXAMS TEST
                   </div>
-                  <div className="text-[9px] sm:text-[10px] font-bold text-red-600 tracking-wider uppercase mt-0.5 sm:mt-1 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                    <span className="truncate">Student Portal</span>
+                  <div className="text-[9px] sm:text-[10px] font-bold text-red-600 tracking-wider uppercase mt-0.5 sm:mt-1 truncate">
+                    Student Portal
                   </div>
                 </div>
               </Link>

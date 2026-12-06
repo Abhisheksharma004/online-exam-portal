@@ -108,25 +108,25 @@ export default function Navbar({
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-red-100 shadow-[0_2px_10px_rgba(220,38,38,0.06)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+        <div className="flex items-center justify-between h-16 sm:h-20">
           {/* Logo */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                 <Image
                   src="/logo.png"
                   alt="Your Exams Test Logo"
                   width={40}
                   height={40}
                   priority
-                  className="w-9 h-9 sm:w-10 sm:h-10 object-contain drop-shadow-xs"
+                  className="w-8 h-8 sm:w-10 sm:h-10 object-contain drop-shadow-xs"
                 />
               </div>
-              <div className="flex flex-col">
-                <span className="text-lg sm:text-2xl font-black tracking-tight text-gray-900 leading-none whitespace-nowrap">
+              <div className="flex flex-col min-w-0">
+                <span className="text-base sm:text-2xl font-black tracking-tight text-gray-900 leading-none truncate">
                   Your Exams <span className="text-red-600">Test</span>
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-semibold text-gray-500 uppercase tracking-wider mt-1 whitespace-nowrap">
+                <span className="text-[9px] sm:text-[11px] font-semibold text-gray-500 uppercase tracking-wider mt-0.5 sm:mt-1 truncate">
                   Trusted Mock Test Portal
                 </span>
               </div>

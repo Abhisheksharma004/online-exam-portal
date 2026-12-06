@@ -99,7 +99,11 @@ export default function AdminHeader({
             </button>
 
             {/* Brand Logo Link */}
-            <Link href="/admin/dashboard" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+            <Link
+              href="/admin/dashboard"
+              onClick={() => setActiveSection("overview")}
+              className="flex items-center gap-2 sm:gap-2.5 group min-w-0"
+            >
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-red-600 to-red-800 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
                 <Image
                   src="/logo.png"

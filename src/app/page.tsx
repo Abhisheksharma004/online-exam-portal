@@ -51,6 +51,7 @@ export default function HomePage() {
   const router = useRouter();
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [readyOnly, setReadyOnly] = useState(false);
   const [loggedOut, setLoggedOut] = useState(false);
   const [dbCategories, setDbCategories] = useState<ExamCategory[]>([]);
   const [liveTests, setLiveTests] = useState<MockTest[]>([]);
@@ -106,6 +107,40 @@ export default function HomePage() {
     };
   }, [loadPublicCatalog]);
 
+  // Verify student cookie session in background so Navbar stays accurate
+  useEffect(() => {
+    let isMounted = true;
+    fetch("/api/student/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !data) return;
+        if (data.authenticated === false) {
+          try {
+            localStorage.removeItem("yet_student_name");
+            localStorage.removeItem("yet_student_target");
+            localStorage.removeItem("yet_student_email");
+            localStorage.removeItem("yet_student_phone");
+          } catch {
+            // safe fallback
+          }
+          setLoggedOut(true);
+        } else if (data.authenticated && data.user) {
+          try {
+            if (data.user.name) localStorage.setItem("yet_student_name", data.user.name);
+            if (data.user.targetExam) localStorage.setItem("yet_student_target", data.user.targetExam);
+          } catch {
+            // safe fallback
+          }
+          setLoggedOut(false);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const publicCategories: ExamCategory[] = [
     {
       id: "ALL",
@@ -135,9 +170,9 @@ export default function HomePage() {
     toast.success("Logged out successfully.");
   };
 
-  // Scroll to tests section with header offset
-  const scrollToTests = () => {
-    const el = document.getElementById("mock-tests");
+  // Smooth scroll to any section with sticky navbar offset
+  const scrollToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
     if (el) {
       const headerOffset = 84;
       const elementPosition = el.getBoundingClientRect().top;
@@ -149,8 +184,15 @@ export default function HomePage() {
     }
   };
 
+  const scrollToTests = () => scrollToSection("mock-tests");
+
   // Launch test directly for signed-in student, or route to login
   const handleStartTest = (test?: MockTest) => {
+    if (test && (test.savedQuestionsCount ?? 0) === 0) {
+      toast.info(`"${test.title}" questions are being finalized. Check back soon!`);
+      return;
+    }
+
     if (!loggedInUser) {
       toast.info("Please sign in to attempt this mock test.");
       router.push("/login");
@@ -162,9 +204,6 @@ export default function HomePage() {
       return;
     }
 
-    if (test) {
-      toast.info(`"${test.title}" questions are being finalized. Opening your dashboard.`);
-    }
     router.push("/login/dashboard");
   };
 
@@ -178,6 +217,7 @@ export default function HomePage() {
     const matchesCat =
       selectedCategory === "ALL" ||
       test.category.trim().toLowerCase() === selectedCategory.trim().toLowerCase();
+    const matchesReady = !readyOnly || (test.savedQuestionsCount ?? 0) > 0;
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
       !q ||
@@ -185,7 +225,7 @@ export default function HomePage() {
       test.examName.toLowerCase().includes(q) ||
       test.category.toLowerCase().includes(q) ||
       (test.sections || []).some((sec) => sec.name.toLowerCase().includes(q));
-    return matchesCat && matchesQuery;
+    return matchesCat && matchesReady && matchesQuery;
   });
 
   const handlePopularExamClick = (keyword: string) => {
@@ -205,7 +245,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 flex flex-col font-sans selection:bg-red-100 selection:text-red-700">
+    <div className="min-h-screen overflow-x-clip bg-white text-gray-900 flex flex-col font-sans selection:bg-red-100 selection:text-red-700">
       {/* 1. Top Alert Notification Bar */}
       <TopAlertBar
         onQuickAction={() => handleStartTest(featuredTest)}
@@ -229,6 +269,12 @@ export default function HomePage() {
         onExploreTestsClick={scrollToTests}
         onStartFeaturedTest={(test) => handleStartTest(test)}
         featuredTest={featuredTest}
+        quickCategories={dbCategories.slice(0, 5)}
+        onQuickCategoryClick={(catId) => {
+          setSelectedCategory(catId);
+          setSearchQuery("");
+          scrollToTests();
+        }}
       />
 
       {/* 4. Stats Counter Bar */}
@@ -257,11 +303,15 @@ export default function HomePage() {
         categories={publicCategories}
         selectedCategory={selectedCategory}
         searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        readyOnly={readyOnly}
+        onToggleReadyOnly={setReadyOnly}
         loading={categoriesLoading}
         onSelectCategory={setSelectedCategory}
         onResetFilters={() => {
           setSelectedCategory("ALL");
           setSearchQuery("");
+          setReadyOnly(false);
         }}
         onStartTest={(test) => handleStartTest(test)}
       />
@@ -285,7 +335,7 @@ export default function HomePage() {
       />
 
       {/* 12. Footer */}
-      <Footer onSelectExam={handlePopularExamClick} />
+      <Footer onSelectExam={handlePopularExamClick} onNavigateSection={scrollToSection} />
     </div>
   );
 }

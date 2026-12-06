@@ -2,22 +2,22 @@ import React from "react";
 
 export default function FeaturesSection() {
   return (
-    <section id="features" className="scroll-mt-24 py-16 bg-red-50/50 border-y border-red-100">
+    <section id="features" className="scroll-mt-24 py-10 sm:py-16 bg-red-50/50 border-y border-red-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto space-y-3">
+        <div className="text-center max-w-3xl mx-auto space-y-2.5 sm:space-y-3">
           <div className="inline-block text-xs font-bold text-red-600 bg-white border border-red-200 px-3 py-1 rounded uppercase tracking-wider">
             Why Choose Us
           </div>
           <h2 className="text-2xl sm:text-4xl font-black text-gray-900 tracking-tight">
             Why Hundreds of Thousands of Aspirants Choose &apos;Your Exams Test&apos;
           </h2>
-          <p className="text-sm sm:text-base text-gray-600">
+          <p className="text-xs sm:text-base text-gray-600">
             We don&apos;t just provide practice questions — we condition your mind for real exam-hall
             pressure, accuracy, and speed management.
           </p>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="mt-8 sm:mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           <div className="bg-white p-5 rounded-lg border border-red-200 hover:shadow-md transition">
             <div className="w-10 h-10 rounded-md bg-red-100 text-red-600 flex items-center justify-center mb-3">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

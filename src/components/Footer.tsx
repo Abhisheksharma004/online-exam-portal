@@ -6,7 +6,16 @@ import Image from "next/image";
 
 interface FooterProps {
   onSelectExam?: (keyword: string) => void;
+  onNavigateSection?: (sectionId: string) => void;
 }
+
+const QUICK_NAV_LINKS = [
+  { id: "mock-tests", label: "All Mock Tests" },
+  { id: "categories", label: "Exam Categories" },
+  { id: "live-cbt", label: "CBT Simulator" },
+  { id: "features", label: "Features" },
+  { id: "faqs", label: "FAQs" },
+];
 
 const POPULAR_EXAMS = [
   { label: "SSC CGL & CHSL 2026", keyword: "SSC" },
@@ -16,13 +25,13 @@ const POPULAR_EXAMS = [
   { label: "State Police & Defense", keyword: "Defense" },
 ];
 
-export default function Footer({ onSelectExam }: FooterProps) {
+export default function Footer({ onSelectExam, onNavigateSection }: FooterProps) {
   const [legalModal, setLegalModal] = useState<"privacy" | "terms" | null>(null);
 
   return (
-    <footer className="bg-white border-t border-red-200 pt-12 pb-8 text-gray-600">
+    <footer className="bg-white border-t border-red-200 pt-10 sm:pt-12 pb-6 sm:pb-8 text-gray-600">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 mb-8">
           {/* Col 1: Brand */}
           <div className="space-y-3">
             <Link href="/" className="flex items-center gap-2.5">
@@ -49,36 +58,22 @@ export default function Footer({ onSelectExam }: FooterProps) {
           <div>
             <h4 className="font-bold text-gray-900 text-sm mb-3">Quick Navigation</h4>
             <ul className="space-y-2 text-xs">
-              <li>
-                <a href="#mock-tests" className="hover:text-red-600 transition">
-                  All Mock Tests
-                </a>
-              </li>
-              <li>
-                <a href="#categories" className="hover:text-red-600 transition">
-                  Exam Categories
-                </a>
-              </li>
-              <li>
-                <a href="#live-cbt" className="hover:text-red-600 transition">
-                  CBT Simulator
-                </a>
-              </li>
-              <li>
-                <a href="#features" className="hover:text-red-600 transition">
-                  Features
-                </a>
-              </li>
-              <li>
-                <a href="#faqs" className="hover:text-red-600 transition">
-                  FAQs
-                </a>
-              </li>
-              <li>
-                <Link href="/admin" className="hover:text-red-600 transition text-gray-400">
-                  Admin Portal
-                </Link>
-              </li>
+              {QUICK_NAV_LINKS.map((item) => (
+                <li key={item.id}>
+                  <a
+                    href={`#${item.id}`}
+                    onClick={(e) => {
+                      if (onNavigateSection) {
+                        e.preventDefault();
+                        onNavigateSection(item.id);
+                      }
+                    }}
+                    className="hover:text-red-600 transition cursor-pointer"
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
 

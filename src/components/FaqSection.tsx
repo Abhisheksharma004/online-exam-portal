@@ -2,9 +2,9 @@ import React from "react";
 
 export default function FaqSection() {
   return (
-    <section id="faqs" className="scroll-mt-24 py-16 bg-red-50/40 border-t border-red-100">
+    <section id="faqs" className="scroll-mt-24 py-10 sm:py-16 bg-red-50/40 border-t border-red-100">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center space-y-3 mb-10">
+        <div className="text-center space-y-2.5 sm:space-y-3 mb-7 sm:mb-10">
           <div className="inline-block text-xs font-bold text-red-600 bg-white border border-red-200 px-3 py-1 rounded-full uppercase tracking-wider">
             Help &amp; Answers
           </div>

@@ -54,26 +54,26 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
   };
 
   return (
-    <section id="live-cbt" className="scroll-mt-24 py-16 bg-white">
+    <section id="live-cbt" className="scroll-mt-24 py-10 sm:py-16 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto space-y-3">
+        <div className="text-center max-w-3xl mx-auto space-y-2.5 sm:space-y-3">
           <div className="inline-block text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1 rounded-full uppercase tracking-wider">
             Live Exam Simulation
           </div>
           <h2 className="text-2xl sm:text-4xl font-black text-gray-900 tracking-tight">
             Authentic Computer-Based Test (CBT) Experience
           </h2>
-          <p className="text-sm sm:text-base text-gray-600">
+          <p className="text-xs sm:text-base text-gray-600">
             Practice with this interactive sample question to experience how seamless,
             precise, and exam-like testing is on &apos;Your Exams Test&apos; portal.
           </p>
         </div>
 
         {/* Interactive CBT Window Frame */}
-        <div className="mt-10 max-w-5xl mx-auto bg-white rounded-xl border-2 border-red-600 shadow-xl overflow-hidden">
+        <div className="mt-7 sm:mt-10 max-w-5xl mx-auto bg-white rounded-xl border-2 border-red-600 shadow-xl overflow-hidden">
           {/* CBT Header Bar */}
-          <div className="bg-red-600 text-white px-4 py-3 flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2.5">
+          <div className="bg-red-600 text-white px-3.5 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <div className="w-6 h-6 rounded bg-white p-0.5 flex items-center justify-center shrink-0 shadow-xs">
                 <Image
                   src="/logo.png"
@@ -83,16 +83,16 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
                   className="w-5 h-5 object-contain"
                 />
               </div>
-              <span className="font-black text-sm sm:text-base">
+              <span className="font-black text-xs sm:text-base">
                 Your Exams Test - CBT Simulator
               </span>
-              <span className="bg-red-700 text-xs px-2 py-0.5 rounded font-mono font-bold">
-                Section: General Studies
+              <span className="bg-red-700 text-[10px] sm:text-xs px-2 py-0.5 rounded font-mono font-bold">
+                General Studies
               </span>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="bg-white text-red-600 px-3 py-1 rounded-md font-mono font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-inner">
-                <svg className="w-4 h-4 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="flex items-center justify-between sm:justify-end gap-3">
+              <div className="bg-white text-red-600 px-2.5 sm:px-3 py-1 rounded-md font-mono font-bold text-[11px] sm:text-sm flex items-center gap-1.5 shadow-inner">
+                <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>Time Left: {formattedTime}</span>
@@ -101,21 +101,21 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
           </div>
 
           {/* CBT Body */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[420px]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[380px] sm:min-h-[420px]">
             {/* Question Area (8 cols) */}
-            <div className="lg:col-span-8 p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-gray-200">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-                  <span className="text-sm font-bold text-red-600">
+            <div className="lg:col-span-8 p-4 sm:p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-gray-200">
+              <div className="space-y-3.5 sm:space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 sm:pb-3 border-b border-gray-100">
+                  <span className="text-xs sm:text-sm font-bold text-red-600">
                     Question No. 1
                   </span>
-                  <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded font-medium">
+                  <span className="text-[11px] sm:text-xs bg-gray-100 text-gray-600 px-2 py-0.5 sm:py-1 rounded font-medium">
                     +2.0 Marks | -0.50 Negative
                   </span>
                 </div>
 
                 {/* Question Text */}
-                <p className="text-base sm:text-lg font-semibold text-gray-900 leading-relaxed">
+                <p className="text-sm sm:text-lg font-semibold text-gray-900 leading-relaxed">
                   {sampleQuestion.question}
                 </p>
 
@@ -175,17 +175,17 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
               </div>
 
               {/* Bottom Action Buttons */}
-              <div className="pt-5 border-t border-gray-100 flex flex-wrap gap-2 justify-between items-center">
-                <div className="flex gap-2">
+              <div className="pt-4 sm:pt-5 mt-4 border-t border-gray-100 flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center">
+                <div className="grid grid-cols-2 sm:flex gap-2">
                   <button
                     onClick={handleResetSample}
-                    className="px-3 py-1.5 text-xs font-semibold text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 text-xs font-semibold text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 cursor-pointer"
                   >
                     Clear Response
                   </button>
                   <button
                     onClick={() => setPaletteStatus("Marked for Review")}
-                    className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-md hover:bg-purple-100 cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-md hover:bg-purple-100 cursor-pointer"
                   >
                     Mark for Review
                   </button>
@@ -196,7 +196,7 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
                     <button
                       onClick={handleCheckAnswer}
                       disabled={selectedAnswer === null}
-                      className={`px-4 py-2 text-xs sm:text-sm font-bold text-white rounded-md transition shadow-xs ${
+                      className={`w-full sm:w-auto px-4 py-2.5 sm:py-2 text-xs sm:text-sm font-bold text-white rounded-md transition shadow-xs ${
                         selectedAnswer !== null
                           ? "bg-red-600 hover:bg-red-700 cursor-pointer"
                           : "bg-gray-300 cursor-not-allowed"
@@ -207,7 +207,7 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
                   ) : (
                     <button
                       onClick={handleResetSample}
-                      className="px-4 py-2 text-xs sm:text-sm font-bold bg-gray-800 text-white rounded-md hover:bg-gray-900 cursor-pointer"
+                      className="w-full sm:w-auto px-4 py-2.5 sm:py-2 text-xs sm:text-sm font-bold bg-gray-800 text-white rounded-md hover:bg-gray-900 cursor-pointer"
                     >
                       Try Again
                     </button>
@@ -217,7 +217,7 @@ export default function LiveCbtDemo({ onOpenFullTest }: LiveCbtDemoProps) {
             </div>
 
             {/* Question Palette Sidebar (4 cols) */}
-            <div className="lg:col-span-4 p-5 bg-gray-50 flex flex-col justify-between">
+            <div className="lg:col-span-4 p-4 sm:p-5 bg-gray-50 flex flex-col justify-between">
               <div className="space-y-4">
                 <div className="pb-3 border-b border-gray-200">
                   <span className="text-xs font-bold text-gray-700 uppercase tracking-wider block">

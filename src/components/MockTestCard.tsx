@@ -16,7 +16,7 @@ export default function MockTestCard({ test, onStartTest }: MockTestCardProps) {
   const formattedRating = Number(test.rating || 5).toFixed(1);
 
   return (
-    <div className="bg-white rounded-lg border border-red-200 hover:border-red-500 shadow-sm hover:shadow-md hover:shadow-red-100/50 transition-all p-5 flex flex-col justify-between group">
+    <div className="bg-white rounded-lg border border-red-200 hover:border-red-500 shadow-sm hover:shadow-md hover:shadow-red-100/50 transition-all p-4 sm:p-5 flex flex-col justify-between group">
       <div>
         {/* Top Badges */}
         <div className="flex items-center justify-between gap-2 mb-3">
@@ -39,8 +39,8 @@ export default function MockTestCard({ test, onStartTest }: MockTestCardProps) {
                 FREE
               </span>
             ) : (
-              <span className="text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded">
-                PRO
+              <span className="text-[11px] font-bold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded">
+                LIVE
               </span>
             )}
           </div>
@@ -67,8 +67,32 @@ export default function MockTestCard({ test, onStartTest }: MockTestCardProps) {
           </div>
         </div>
 
+        {/* Section Pills & Negative Marking */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px]">
+          {test.sections &&
+            test.sections.slice(0, 2).map((sec) => (
+              <span
+                key={sec.id}
+                className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold truncate max-w-[130px]"
+                title={`${sec.name} (${sec.questions} Qs)`}
+              >
+                {sec.name}
+              </span>
+            ))}
+          {test.sections && test.sections.length > 2 && (
+            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-bold">
+              +{test.sections.length - 2} more
+            </span>
+          )}
+          {test.negativeMarking && (
+            <span className="ml-auto px-2 py-0.5 rounded bg-red-50/70 text-red-700 font-semibold">
+              Neg: {test.negativeMarking}
+            </span>
+          )}
+        </div>
+
         {/* Additional Info */}
-        <div className="flex items-center justify-between text-xs text-gray-500 mt-4">
+        <div className="flex items-center justify-between text-xs text-gray-500 mt-3">
           <span className="flex items-center gap-1.5">
             <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />

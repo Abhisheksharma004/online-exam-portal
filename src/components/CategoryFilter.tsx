@@ -79,22 +79,22 @@ export default function CategoryFilter({
   };
 
   return (
-    <section id="categories" className="scroll-mt-24 py-16 bg-white">
+    <section id="categories" className="scroll-mt-24 py-10 sm:py-16 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto space-y-3">
+        <div className="text-center max-w-3xl mx-auto space-y-2.5 sm:space-y-3">
           <div className="inline-block text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1 rounded-full uppercase tracking-wider">
             Exam Categories
           </div>
           <h2 className="text-2xl sm:text-4xl font-black text-gray-900 tracking-tight">
             Choose Your Target Exam Category
           </h2>
-          <p className="text-sm sm:text-base text-gray-600">
+          <p className="text-xs sm:text-base text-gray-600">
             Select an exam category to filter live mock tests, sectional speed tests,
             and previous years papers tailored to your syllabus.
           </p>
         </div>
 
-        <div className="mt-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="mt-7 sm:mt-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
           {loading && categories.length <= 1
             ? Array.from({ length: 4 }).map((_, idx) => (
                 <div
@@ -107,7 +107,8 @@ export default function CategoryFilter({
                 </div>
               ))
             : categories.map((cat) => {
-                const isSelected = selectedCategory === cat.id;
+                const isSelected =
+                  selectedCategory.trim().toLowerCase() === cat.id.trim().toLowerCase();
                 return (
                   <button
                     key={cat.id}
