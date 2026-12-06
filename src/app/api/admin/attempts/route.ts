@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureAttemptsTable, getPool } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { canDeleteAttempts, isFullDataAccess } from "@/lib/adminRbac";
 import { AdminAttemptRecord } from "@/types/exam";
 
 interface AdminAttemptJoinRow extends mysql.RowDataPacket {
@@ -38,11 +39,19 @@ export async function GET(request: NextRequest) {
     const filterMockIdParam = request.nextUrl.searchParams.get("mockTestId");
     const filterMockId = filterMockIdParam ? Number(filterMockIdParam) : 0;
 
-    const whereClause =
-      Number.isInteger(filterMockId) && filterMockId > 0
-        ? "WHERE a.mock_test_id = ?"
-        : "";
-    const params = Number.isInteger(filterMockId) && filterMockId > 0 ? [filterMockId] : [];
+    const conditions: string[] = [];
+    const params: number[] = [];
+
+    if (Number.isInteger(filterMockId) && filterMockId > 0) {
+      conditions.push("a.mock_test_id = ?");
+      params.push(filterMockId);
+    }
+    if (!isFullDataAccess(admin)) {
+      conditions.push("m.created_by = ?");
+      params.push(admin.id);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [rows] = await pool.query<AdminAttemptJoinRow[]>(
       `SELECT a.id AS attempt_id, a.student_id, a.mock_test_id,
@@ -137,6 +146,9 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (!canDeleteAttempts(admin.role)) {
+      return forbiddenResponse("Teachers cannot delete student attempt records.");
+    }
 
     await ensureAttemptsTable();
     const pool = await getPool();
@@ -154,7 +166,10 @@ export async function DELETE(request: NextRequest) {
       }
 
       const [found] = await pool.query<mysql.RowDataPacket[]>(
-        "SELECT mock_test_id FROM mock_test_attempts WHERE id = ? LIMIT 1",
+        `SELECT a.mock_test_id, m.created_by AS mock_test_created_by
+         FROM mock_test_attempts a
+         LEFT JOIN mock_tests m ON a.mock_test_id = m.id
+         WHERE a.id = ? LIMIT 1`,
         [attemptId]
       );
       if (found.length === 0) {
@@ -162,6 +177,9 @@ export async function DELETE(request: NextRequest) {
           { success: false, error: "Attempt record not found." },
           { status: 404 }
         );
+      }
+      if (!isFullDataAccess(admin) && Number(found[0].mock_test_created_by) !== admin.id) {
+        return forbiddenResponse("You can only delete attempts for mock tests you created.");
       }
 
       const mockTestId = Number(found[0].mock_test_id);
@@ -184,6 +202,16 @@ export async function DELETE(request: NextRequest) {
           { success: false, error: "Valid mockTestId is required." },
           { status: 400 }
         );
+      }
+
+      if (!isFullDataAccess(admin)) {
+        const [testRows] = await pool.query<mysql.RowDataPacket[]>(
+          "SELECT created_by FROM mock_tests WHERE id = ? LIMIT 1",
+          [mockTestId]
+        );
+        if (testRows.length > 0 && Number(testRows[0].created_by) !== admin.id) {
+          return forbiddenResponse("You can only clear attempts for mock tests you created.");
+        }
       }
 
       await pool.query("DELETE FROM mock_test_attempts WHERE mock_test_id = ?", [mockTestId]);

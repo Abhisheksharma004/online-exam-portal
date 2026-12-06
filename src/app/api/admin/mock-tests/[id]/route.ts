@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureMockTestsTables, getPool } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { isFullDataAccess } from "@/lib/adminRbac";
 import {
   fetchSingleMockTestFromDb,
   MockTestDbRow,
@@ -35,7 +36,7 @@ export async function PATCH(
 
     const [existingRows] = await pool.query<MockTestDbRow[]>(
       `SELECT id, title, category_code, exam_name, total_questions, total_duration_minutes,
-              total_marks, negative_marking, languages, is_free
+              total_marks, negative_marking, languages, is_free, created_by
        FROM mock_tests
        WHERE id = ? LIMIT 1`,
       [testId]
@@ -48,6 +49,9 @@ export async function PATCH(
     }
 
     const current = existingRows[0];
+    if (!isFullDataAccess(admin) && Number(current.created_by) !== admin.id) {
+      return forbiddenResponse("You can only edit mock tests you created.");
+    }
     const body = await request.json();
 
     const title =
@@ -195,6 +199,20 @@ export async function DELETE(
 
     await ensureMockTestsTables();
     const pool = await getPool();
+
+    const [foundRows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT id, created_by FROM mock_tests WHERE id = ? LIMIT 1",
+      [testId]
+    );
+    if (foundRows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "Mock test not found." },
+        { status: 404 }
+      );
+    }
+    if (!isFullDataAccess(admin) && Number(foundRows[0].created_by) !== admin.id) {
+      return forbiddenResponse("You can only delete mock tests you created.");
+    }
 
     const [result] = await pool.query<mysql.ResultSetHeader>(
       "DELETE FROM mock_tests WHERE id = ?",

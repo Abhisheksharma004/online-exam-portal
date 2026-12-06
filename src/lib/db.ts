@@ -13,6 +13,7 @@ const dbConfig = {
 // Global pool cache for Next.js hot-reloading
 declare global {
   var _mysqlPool: mysql.Pool | undefined;
+  var _mysqlInitPromises: Record<string, Promise<void> | undefined> | undefined;
   var _mysqlDbInitialized: boolean | undefined;
   var _mysqlCategoriesInitialized: boolean | undefined;
   var _mysqlMockTestsInitialized: boolean | undefined;
@@ -74,8 +75,75 @@ export async function getPool(): Promise<mysql.Pool> {
 /**
  * Initializes the database, admin_users table, and seeds the required admin credentials.
  */
+async function runSingleFlight(
+  isDone: () => boolean,
+  markDone: () => void,
+  key: string,
+  fn: () => Promise<void>
+): Promise<void> {
+  if (isDone()) return;
+  if (!global._mysqlInitPromises) {
+    global._mysqlInitPromises = {};
+  }
+  const existing = global._mysqlInitPromises[key];
+  if (existing) {
+    return existing;
+  }
+
+  const promise = fn()
+    .then(() => {
+      markDone();
+    })
+    .finally(() => {
+      if (global._mysqlInitPromises) {
+        delete global._mysqlInitPromises[key];
+      }
+    });
+
+  global._mysqlInitPromises[key] = promise;
+  return promise;
+}
+
+async function ensureColumnExists(
+  pool: mysql.Pool,
+  tableName: string,
+  columnName: string,
+  alterSql: string
+): Promise<void> {
+  try {
+    const [cols] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+       LIMIT 1`,
+      [tableName, columnName]
+    );
+    if (!cols || cols.length === 0) {
+      await pool.query(alterSql);
+    }
+  } catch (err: unknown) {
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : "";
+    const errno =
+      typeof err === "object" && err !== null && "errno" in err
+        ? Number((err as { errno?: unknown }).errno)
+        : 0;
+    if (code === "ER_DUP_FIELDNAME" || errno === 1060) {
+      return;
+    }
+    console.warn(`${tableName}.${columnName} migration notice:`, err);
+  }
+}
+
 export async function initDb(): Promise<void> {
-  if (global._mysqlDbInitialized) return;
+  return runSingleFlight(
+    () => Boolean(global._mysqlDbInitialized),
+    () => {
+      global._mysqlDbInitialized = true;
+    },
+    "initDb",
+    async () => {
 
   // 1. Connect without database selected to ensure database exists
   const rootConn = await mysql.createConnection({
@@ -102,6 +170,7 @@ export async function initDb(): Promise<void> {
       password_hash VARCHAR(255) NOT NULL,
       name VARCHAR(100) NOT NULL DEFAULT 'Admin Controller',
       role VARCHAR(50) NOT NULL DEFAULT 'super_admin',
+      data_scope VARCHAR(20) NOT NULL DEFAULT 'all',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -156,18 +225,19 @@ export async function initDb(): Promise<void> {
     console.warn("Student table column check/migration notice:", migErr);
   }
 
-  try {
-    const [langCols] = await pool.query<mysql.RowDataPacket[]>(
-      "SHOW COLUMNS FROM students LIKE 'preferred_language'"
-    );
-    if (!langCols || langCols.length === 0) {
-      await pool.query(
-        "ALTER TABLE students ADD COLUMN preferred_language VARCHAR(20) NOT NULL DEFAULT 'English' AFTER pass_tier"
-      );
-    }
-  } catch (langMigErr) {
-    console.warn("Student preferred_language migration notice:", langMigErr);
-  }
+  await ensureColumnExists(
+    pool,
+    "students",
+    "preferred_language",
+    "ALTER TABLE students ADD COLUMN preferred_language VARCHAR(20) NOT NULL DEFAULT 'English' AFTER pass_tier"
+  );
+
+  await ensureColumnExists(
+    pool,
+    "admin_users",
+    "data_scope",
+    "ALTER TABLE admin_users ADD COLUMN data_scope VARCHAR(20) NOT NULL DEFAULT 'all' AFTER role"
+  );
 
   // 3. Seed requested Admin User
   const defaultEmail = "jyotiinfotech.04@gmail.com";
@@ -193,17 +263,22 @@ export async function initDb(): Promise<void> {
     );
   }
 
-  global._mysqlDbInitialized = true;
+  });
 }
 
 /**
  * Ensures the exam_categories table exists even across Next.js hot reloads.
  */
 export async function ensureExamCategoriesTable(): Promise<void> {
-  if (global._mysqlCategoriesInitialized) return;
-
-  await initDb();
-  const pool = await getPool();
+  return runSingleFlight(
+    () => Boolean(global._mysqlCategoriesInitialized),
+    () => {
+      global._mysqlCategoriesInitialized = true;
+    },
+    "ensureExamCategoriesTable",
+    async () => {
+      await initDb();
+      const pool = await getPool();
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS exam_categories (
@@ -213,22 +288,34 @@ export async function ensureExamCategoriesTable(): Promise<void> {
       target_exams VARCHAR(255) NOT NULL DEFAULT '',
       display_count VARCHAR(60) NOT NULL DEFAULT '0+ Tests',
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by INT NULL DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
-  global._mysqlCategoriesInitialized = true;
+  await ensureColumnExists(
+    pool,
+    "exam_categories",
+    "created_by",
+    "ALTER TABLE exam_categories ADD COLUMN created_by INT NULL DEFAULT NULL AFTER is_active"
+  );
+  });
 }
 
 /**
  * Ensures mock_tests and mock_test_sections tables exist across hot reloads.
  */
 export async function ensureMockTestsTables(): Promise<void> {
-  if (global._mysqlMockTestsInitialized) return;
-
-  await ensureExamCategoriesTable();
-  const pool = await getPool();
+  return runSingleFlight(
+    () => Boolean(global._mysqlMockTestsInitialized),
+    () => {
+      global._mysqlMockTestsInitialized = true;
+    },
+    "ensureMockTestsTables",
+    async () => {
+      await ensureExamCategoriesTable();
+      const pool = await getPool();
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS mock_tests (
@@ -246,6 +333,7 @@ export async function ensureMockTestsTables(): Promise<void> {
       participants INT NOT NULL DEFAULT 0,
       rating DECIMAL(3,1) NOT NULL DEFAULT 5.0,
       tag VARCHAR(40) NOT NULL DEFAULT 'Live Now',
+      created_by INT NULL DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -266,17 +354,28 @@ export async function ensureMockTestsTables(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
-  global._mysqlMockTestsInitialized = true;
+  await ensureColumnExists(
+    pool,
+    "mock_tests",
+    "created_by",
+    "ALTER TABLE mock_tests ADD COLUMN created_by INT NULL DEFAULT NULL AFTER tag"
+  );
+  });
 }
 
 /**
  * Ensures mock_test_questions table exists across hot reloads.
  */
 export async function ensureQuestionsTable(): Promise<void> {
-  if (global._mysqlQuestionsInitialized) return;
-
-  await ensureMockTestsTables();
-  const pool = await getPool();
+  return runSingleFlight(
+    () => Boolean(global._mysqlQuestionsInitialized),
+    () => {
+      global._mysqlQuestionsInitialized = true;
+    },
+    "ensureQuestionsTable",
+    async () => {
+      await ensureMockTestsTables();
+      const pool = await getPool();
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS mock_test_questions (
@@ -292,6 +391,7 @@ export async function ensureQuestionsTable(): Promise<void> {
       negative_marks DECIMAL(6,2) NOT NULL DEFAULT 0.00,
       languages VARCHAR(120) NOT NULL DEFAULT 'English,Hindi',
       explanation TEXT DEFAULT NULL,
+      created_by INT NULL DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       INDEX idx_questions_mock_test (mock_test_id),
@@ -301,20 +401,19 @@ export async function ensureQuestionsTable(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
-  try {
-    const [expCols] = await pool.query<mysql.RowDataPacket[]>(
-      "SHOW COLUMNS FROM mock_test_questions LIKE 'explanation'"
-    );
-    if (!expCols || expCols.length === 0) {
-      await pool.query(
-        "ALTER TABLE mock_test_questions ADD COLUMN explanation TEXT DEFAULT NULL AFTER languages"
-      );
-    }
-  } catch (expMigErr) {
-    console.warn("Question explanation migration notice:", expMigErr);
-  }
-
-  global._mysqlQuestionsInitialized = true;
+  await ensureColumnExists(
+    pool,
+    "mock_test_questions",
+    "explanation",
+    "ALTER TABLE mock_test_questions ADD COLUMN explanation TEXT DEFAULT NULL AFTER languages"
+  );
+  await ensureColumnExists(
+    pool,
+    "mock_test_questions",
+    "created_by",
+    "ALTER TABLE mock_test_questions ADD COLUMN created_by INT NULL DEFAULT NULL AFTER explanation"
+  );
+  });
 }
 
 /**

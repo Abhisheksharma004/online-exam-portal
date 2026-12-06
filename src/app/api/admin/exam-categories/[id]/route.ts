@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureExamCategoriesTable, getPool } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { canManageCategories, isFullDataAccess } from "@/lib/adminRbac";
 import {
   CategoryDbRow,
   getStudentCountsByTarget,
@@ -20,6 +21,9 @@ export async function PATCH(
         { status: 401 }
       );
     }
+    if (!canManageCategories(admin.role)) {
+      return forbiddenResponse("Teachers cannot modify exam categories.");
+    }
 
     const { id } = await context.params;
     const categoryId = Number(id);
@@ -33,8 +37,8 @@ export async function PATCH(
     await ensureExamCategoriesTable();
     const pool = await getPool();
 
-    const [existingRows] = await pool.query<CategoryDbRow[]>(
-      "SELECT id, name, code, target_exams, display_count, is_active FROM exam_categories WHERE id = ? LIMIT 1",
+    const [existingRows] = await pool.query<Array<CategoryDbRow & { created_by?: number | null }>>(
+      "SELECT id, name, code, target_exams, display_count, is_active, created_by FROM exam_categories WHERE id = ? LIMIT 1",
       [categoryId]
     );
     if (existingRows.length === 0) {
@@ -45,6 +49,9 @@ export async function PATCH(
     }
 
     const current = existingRows[0];
+    if (!isFullDataAccess(admin) && Number(current.created_by) !== admin.id) {
+      return forbiddenResponse("You can only modify exam categories you created.");
+    }
     const body = await request.json();
 
     const name =
@@ -124,6 +131,9 @@ export async function DELETE(
         { status: 401 }
       );
     }
+    if (!canManageCategories(admin.role)) {
+      return forbiddenResponse("Teachers cannot delete exam categories.");
+    }
 
     const { id } = await context.params;
     const categoryId = Number(id);
@@ -136,6 +146,20 @@ export async function DELETE(
 
     await ensureExamCategoriesTable();
     const pool = await getPool();
+
+    const [foundRows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT id, created_by FROM exam_categories WHERE id = ? LIMIT 1",
+      [categoryId]
+    );
+    if (foundRows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "Exam category not found." },
+        { status: 404 }
+      );
+    }
+    if (!isFullDataAccess(admin) && Number(foundRows[0].created_by) !== admin.id) {
+      return forbiddenResponse("You can only delete exam categories you created.");
+    }
 
     const [result] = await pool.query<mysql.ResultSetHeader>(
       "DELETE FROM exam_categories WHERE id = ?",

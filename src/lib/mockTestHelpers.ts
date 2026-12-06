@@ -19,6 +19,7 @@ export interface MockTestDbRow extends mysql.RowDataPacket {
   enrolled_count?: number;
   rating: number | string;
   tag: string;
+  created_by?: number | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -74,14 +75,23 @@ export function serializeMockTestRow(
   };
 }
 
-export async function fetchAllMockTestsFromDb(): Promise<MockTest[]> {
+export async function fetchAllMockTestsFromDb(
+  createdByAdminId?: number
+): Promise<MockTest[]> {
   await ensureQuestionsTable();
   await ensureEnrollmentsTable();
   const pool = await getPool();
+  const params: number[] = [];
+  const whereClause =
+    createdByAdminId !== undefined && Number.isInteger(createdByAdminId) && createdByAdminId > 0
+      ? "WHERE m.created_by = ?"
+      : "";
+  if (whereClause) params.push(createdByAdminId!);
+
   const [testRows] = await pool.query<MockTestDbRow[]>(
     `SELECT m.id, m.slug, m.title, m.category_code, m.exam_name, m.total_questions,
             m.total_duration_minutes, m.total_marks, m.negative_marking, m.is_free,
-            m.languages, m.participants, m.rating, m.tag, m.created_at, m.updated_at,
+            m.languages, m.participants, m.rating, m.tag, m.created_by, m.created_at, m.updated_at,
             COALESCE(qc.saved_count, 0) AS saved_questions_count,
             COALESCE(ec.enrolled_count, 0) AS enrolled_count
      FROM mock_tests m
@@ -95,7 +105,9 @@ export async function fetchAllMockTestsFromDb(): Promise<MockTest[]> {
        FROM mock_test_enrollments
        GROUP BY mock_test_id
      ) ec ON ec.mock_test_id = m.id
-     ORDER BY m.created_at DESC, m.id DESC`
+     ${whereClause}
+     ORDER BY m.created_at DESC, m.id DESC`,
+    params
   );
 
   if (testRows.length === 0) return [];

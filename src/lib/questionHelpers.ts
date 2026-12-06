@@ -38,6 +38,7 @@ export interface QuestionDbRow extends mysql.RowDataPacket {
   negative_marks: number | string;
   languages: string;
   explanation?: string | null;
+  created_by?: number | null;
   mock_test_title: string;
   created_at: Date | string;
   updated_at: Date | string;
@@ -83,20 +84,32 @@ export function serializeQuestionRow(row: QuestionDbRow): QuestionRecord {
 }
 
 export async function fetchAllQuestionsFromDb(
-  mockTestId?: number
+  mockTestId?: number,
+  createdByAdminId?: number
 ): Promise<QuestionRecord[]> {
   const pool = await getPool();
   const params: number[] = [];
-  const whereClause =
-    mockTestId !== undefined && Number.isInteger(mockTestId) && mockTestId > 0
-      ? "WHERE q.mock_test_id = ?"
-      : "";
-  if (whereClause) params.push(mockTestId!);
+  const conditions: string[] = [];
+
+  if (mockTestId !== undefined && Number.isInteger(mockTestId) && mockTestId > 0) {
+    conditions.push("q.mock_test_id = ?");
+    params.push(mockTestId);
+  }
+  if (
+    createdByAdminId !== undefined &&
+    Number.isInteger(createdByAdminId) &&
+    createdByAdminId > 0
+  ) {
+    conditions.push("(q.created_by = ? OR m.created_by = ?)");
+    params.push(createdByAdminId, createdByAdminId);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
   const [rows] = await pool.query<QuestionDbRow[]>(
     `SELECT q.id, q.mock_test_id, q.category_code, q.section_name, q.slot_index,
             q.question_text, q.options_json, q.correct_option, q.marks, q.negative_marks,
-            q.languages, q.explanation, q.created_at, q.updated_at,
+            q.languages, q.explanation, q.created_by, q.created_at, q.updated_at,
             m.title AS mock_test_title
      FROM mock_test_questions q
      INNER JOIN mock_tests m ON q.mock_test_id = m.id

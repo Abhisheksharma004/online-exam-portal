@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureQuestionsTable, getPool } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { isFullDataAccess } from "@/lib/adminRbac";
 
 export async function DELETE(
   request: NextRequest,
@@ -27,6 +28,28 @@ export async function DELETE(
 
     await ensureQuestionsTable();
     const pool = await getPool();
+
+    const [foundRows] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT q.id, q.created_by, m.created_by AS mock_test_created_by
+       FROM mock_test_questions q
+       LEFT JOIN mock_tests m ON q.mock_test_id = m.id
+       WHERE q.id = ? LIMIT 1`,
+      [questionId]
+    );
+    if (foundRows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "Question not found." },
+        { status: 404 }
+      );
+    }
+    const row = foundRows[0];
+    if (
+      !isFullDataAccess(admin) &&
+      Number(row.created_by) !== admin.id &&
+      Number(row.mock_test_created_by) !== admin.id
+    ) {
+      return forbiddenResponse("You can only delete questions you created.");
+    }
 
     const [result] = await pool.query<mysql.ResultSetHeader>(
       "DELETE FROM mock_test_questions WHERE id = ?",

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useAdmin, AdminNavSection } from "@/context/AdminContext";
+import { getAdminRoleMeta, getDataScopeMeta } from "@/lib/adminRbac";
 
 export type { AdminNavSection };
 
@@ -25,6 +26,9 @@ export default function AdminSidebar({
   onLogout,
 }: AdminSidebarProps) {
   const {
+    adminUser,
+    adminAuthReady,
+    canAccessSection,
     activeSection: contextSection,
     setActiveSection,
     totalTestsCount: contextCount,
@@ -33,6 +37,8 @@ export default function AdminSidebar({
     studentEnrollments,
     adminAttempts,
   } = useAdmin();
+  const roleMeta = getAdminRoleMeta(adminUser?.role);
+  const scopeMeta = getDataScopeMeta(adminUser?.dataScope, roleMeta.value);
   const currentSection = activeSection || contextSection;
   const testsCount = typeof totalTestsCount === "number" ? totalTestsCount : contextCount;
   const categoriesCount = examCategories.length;
@@ -203,7 +209,11 @@ export default function AdminSidebar({
           </div>
 
           <nav className="space-y-1 text-xs font-bold">
-            {navItems.map((item) => {
+            {navItems
+              .filter((item) =>
+                adminAuthReady ? canAccessSection(item.id) : item.id === "overview"
+              )
+              .map((item) => {
               const isActive = currentSection === item.id;
 
               return (
@@ -253,10 +263,12 @@ export default function AdminSidebar({
         <div className="pt-2 border-t border-slate-100 space-y-2">
           {!isCollapsed ? (
             <div className="p-2.5 rounded-md bg-red-50/70 border border-red-100 text-xs">
-              <div className="font-bold text-red-900 flex items-center justify-between">
-                <span>Exam Portal Engine</span>
-                <span className="text-[9px] bg-red-600 text-white px-1.5 py-0.5 rounded font-black">
-                  LIVE
+              <div className="font-bold text-red-900 flex items-center justify-between gap-1">
+                <span>{roleMeta.label}</span>
+                <span
+                  className={`text-[9px] px-1.5 py-0.5 rounded border font-black uppercase ${scopeMeta.badgeClass}`}
+                >
+                  {scopeMeta.shortLabel}
                 </span>
               </div>
               <p className="text-[11px] text-red-700/80 mt-1">

@@ -4,9 +4,11 @@ import React, { useMemo, useState } from "react";
 import AdminActionButtons from "@/components/AdminActionButtons";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin } from "@/context/AdminContext";
+import { canDeleteAttempts, isFullDataAccess } from "@/lib/adminRbac";
 
 export default function AdminResultsPage() {
   const {
+    adminUser,
     testsList,
     adminAttempts,
     attemptsLoading,
@@ -20,6 +22,7 @@ export default function AdminResultsPage() {
   const [attemptTestFilter, setAttemptTestFilter] = useState("ALL");
   const [deletingAttemptId, setDeletingAttemptId] = useState<number | null>(null);
   const [clearingTestAttempts, setClearingTestAttempts] = useState(false);
+  const allowDeleteAttempts = canDeleteAttempts(adminUser?.role);
 
   const filteredAdminAttempts = useMemo(() => {
     const q = attemptSearch.trim().toLowerCase();
@@ -140,6 +143,11 @@ export default function AdminResultsPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {adminUser && !isFullDataAccess(adminUser) && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+              Own Data Only
+            </span>
+          )}
           <button
             type="button"
             onClick={handleExportResultsCsv}
@@ -264,7 +272,7 @@ export default function AdminResultsPage() {
             ))}
           </select>
 
-          {attemptTestFilter !== "ALL" && filteredAdminAttempts.length > 0 && (
+          {allowDeleteAttempts && attemptTestFilter !== "ALL" && filteredAdminAttempts.length > 0 && (
             <button
               type="button"
               disabled={clearingTestAttempts}
@@ -321,11 +329,13 @@ export default function AdminResultsPage() {
                     <span className="text-slate-300 mx-1.5">&bull;</span>
                     <span className="text-slate-500">{att.timeSpentMinutes}m</span>
                   </div>
-                  <AdminActionButtons
-                    onDelete={() => void handleDeleteAttemptRecord(att.attemptId)}
-                    isDeleting={deletingAttemptId === att.attemptId}
-                    itemLabel={`${att.studentName}'s Attempt`}
-                  />
+                  {allowDeleteAttempts && (
+                    <AdminActionButtons
+                      onDelete={() => void handleDeleteAttemptRecord(att.attemptId)}
+                      isDeleting={deletingAttemptId === att.attemptId}
+                      itemLabel={`${att.studentName}'s Attempt`}
+                    />
+                  )}
                 </div>
               </div>
             ))
@@ -344,19 +354,21 @@ export default function AdminResultsPage() {
                 <th className="py-2.5 px-3 whitespace-nowrap">Accuracy</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Q Breakdown</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Time &amp; Date</th>
-                <th className="py-2.5 px-3 whitespace-nowrap text-right">Action</th>
+                {allowDeleteAttempts && (
+                  <th className="py-2.5 px-3 whitespace-nowrap text-right">Action</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {attemptsLoading && adminAttempts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500 font-bold">
+                  <td colSpan={allowDeleteAttempts ? 8 : 7} className="py-12 text-center text-slate-500 font-bold">
                     Loading submitted exam attempts...
                   </td>
                 </tr>
               ) : filteredAdminAttempts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400 space-y-2">
+                  <td colSpan={allowDeleteAttempts ? 8 : 7} className="py-12 text-center text-slate-400 space-y-2">
                     <div>
                       {adminAttempts.length === 0
                         ? "No exam submissions recorded yet."
@@ -422,13 +434,15 @@ export default function AdminResultsPage() {
                         {new Date(att.submittedAt).toLocaleDateString()}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                      <AdminActionButtons
-                        onDelete={() => void handleDeleteAttemptRecord(att.attemptId)}
-                        isDeleting={deletingAttemptId === att.attemptId}
-                        itemLabel={`${att.studentName}'s Attempt`}
-                      />
-                    </td>
+                    {allowDeleteAttempts && (
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <AdminActionButtons
+                          onDelete={() => void handleDeleteAttemptRecord(att.attemptId)}
+                          isDeleting={deletingAttemptId === att.attemptId}
+                          itemLabel={`${att.studentName}'s Attempt`}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

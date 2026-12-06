@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureMockTestsTables, getPool } from "@/lib/db";
 import { verifyAdminSession } from "@/lib/adminAuth";
+import { isFullDataAccess } from "@/lib/adminRbac";
 import {
   fetchAllMockTestsFromDb,
   fetchSingleMockTestFromDb,
@@ -19,7 +20,8 @@ export async function GET(request: NextRequest) {
     }
 
     await ensureMockTestsTables();
-    const tests = await fetchAllMockTestsFromDb();
+    const scopeAdminId = isFullDataAccess(admin) ? undefined : admin.id;
+    const tests = await fetchAllMockTestsFromDb(scopeAdminId);
 
     return NextResponse.json(
       {
@@ -117,8 +119,8 @@ export async function POST(request: NextRequest) {
 
       const [result] = await conn.query<mysql.ResultSetHeader>(
         `INSERT INTO mock_tests
-          (slug, title, category_code, exam_name, total_questions, total_duration_minutes, total_marks, negative_marking, is_free, languages, participants, rating, tag)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 5.0, ?)`,
+          (slug, title, category_code, exam_name, total_questions, total_duration_minutes, total_marks, negative_marking, is_free, languages, participants, rating, tag, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 5.0, ?, ?)`,
         [
           uniqueSlug,
           title,
@@ -131,6 +133,7 @@ export async function POST(request: NextRequest) {
           isFree ? 1 : 0,
           languagesCsv,
           isFree ? "Free Test" : "Pro Pass",
+          admin.id,
         ]
       );
 

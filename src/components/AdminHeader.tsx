@@ -4,12 +4,14 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useAdmin } from "@/context/AdminContext";
+import { getAdminRoleMeta, getDataScopeMeta } from "@/lib/adminRbac";
 
 export interface AdminHeaderProps {
   adminUser: {
     name: string;
     email: string;
     role: string;
+    dataScope?: string;
   };
   isSidebarOpen: boolean;
   setIsSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -54,6 +56,12 @@ export default function AdminHeader({
       ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
       : (adminUser.name.trim().slice(0, 2) || "AD").toUpperCase();
   const adminFirstName = nameParts[0] || "Admin";
+  const roleMeta = getAdminRoleMeta(adminUser.role);
+  const scopeMeta = getDataScopeMeta(adminUser.dataScope, roleMeta.value);
+  const roleSubtitle =
+    roleMeta.value === "super_admin"
+      ? roleMeta.label
+      : `${roleMeta.label} • ${scopeMeta.shortLabel}`;
 
   const incompleteTests = testsList.filter(
     (t) => (t.savedQuestionsCount || 0) < (t.questions || 0)
@@ -291,7 +299,7 @@ export default function AdminHeader({
                   <div className="font-bold text-slate-900 leading-tight max-w-[150px] truncate">
                     {adminUser.name}
                   </div>
-                  <div className="text-[10px] text-slate-500 font-medium">{adminUser.role}</div>
+                  <div className="text-[10px] text-slate-500 font-medium">{roleSubtitle}</div>
                 </div>
               </button>
 
@@ -304,6 +312,18 @@ export default function AdminHeader({
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-slate-900 truncate">{adminUser.name}</div>
                       <div className="text-[11px] text-slate-500 truncate">{adminUser.email}</div>
+                      <div className="flex flex-wrap items-center gap-1 mt-1">
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${roleMeta.badgeClass}`}
+                        >
+                          {roleMeta.label}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${scopeMeta.badgeClass}`}
+                        >
+                          {scopeMeta.shortLabel}
+                        </span>
+                      </div>
                     </div>
                   </div>
                   <div className="py-2 space-y-0.5">

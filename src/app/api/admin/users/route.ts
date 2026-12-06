@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { getPool, hashPassword, initDb } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import {
+  canManageUsers,
+  normalizeAdminRole,
+  normalizeDataScope,
+} from "@/lib/adminRbac";
 
 const ALLOWED_ROLES = new Set(["admin", "super_admin", "teacher"]);
 
@@ -10,6 +15,7 @@ interface AdminUserRow extends mysql.RowDataPacket {
   name: string;
   email: string;
   role: string;
+  data_scope?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -23,25 +29,32 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (!canManageUsers(admin.role)) {
+      return forbiddenResponse("Only Super Admin can view console users.");
+    }
 
     await initDb();
     const pool = await getPool();
 
     const [adminRows] = await pool.query<AdminUserRow[]>(
-      `SELECT id, name, email, role, created_at, updated_at
+      `SELECT id, name, email, role, data_scope, created_at, updated_at
        FROM admin_users
        ORDER BY id ASC`
     );
 
-    const users = adminRows.map((a) => ({
-      id: Number(a.id),
-      name: String(a.name),
-      email: String(a.email),
-      role: String(a.role || "admin"),
-      isSelf: Number(a.id) === admin.id,
-      createdAt: a.created_at ? new Date(a.created_at).toISOString() : new Date().toISOString(),
-      updatedAt: a.updated_at ? new Date(a.updated_at).toISOString() : new Date().toISOString(),
-    }));
+    const users = adminRows.map((a) => {
+      const role = normalizeAdminRole(a.role);
+      return {
+        id: Number(a.id),
+        name: String(a.name),
+        email: String(a.email),
+        role,
+        dataScope: normalizeDataScope(a.data_scope, role),
+        isSelf: Number(a.id) === admin.id,
+        createdAt: a.created_at ? new Date(a.created_at).toISOString() : new Date().toISOString(),
+        updatedAt: a.updated_at ? new Date(a.updated_at).toISOString() : new Date().toISOString(),
+      };
+    });
 
     return NextResponse.json(
       { success: true, users },
@@ -65,18 +78,23 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (!canManageUsers(admin.role)) {
+      return forbiddenResponse("Only Super Admin can create console users.");
+    }
 
     const body = await request.json();
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";
-    const role = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
-    if (!ALLOWED_ROLES.has(role)) {
+    const rawRole = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
+    if (!ALLOWED_ROLES.has(rawRole)) {
       return NextResponse.json(
         { success: false, error: "Role must be Admin, Super Admin, or Teacher." },
         { status: 400 }
       );
     }
+    const role = normalizeAdminRole(rawRole);
+    const dataScope = normalizeDataScope(body?.dataScope, role);
 
     if (!name || name.length < 2) {
       return NextResponse.json(
@@ -112,8 +130,8 @@ export async function POST(request: NextRequest) {
     }
 
     const [res] = await pool.query<mysql.ResultSetHeader>(
-      "INSERT INTO admin_users (name, email, role, password_hash) VALUES (?, ?, ?, ?)",
-      [name, email, role, hashPassword(password)]
+      "INSERT INTO admin_users (name, email, role, data_scope, password_hash) VALUES (?, ?, ?, ?, ?)",
+      [name, email, role, dataScope, hashPassword(password)]
     );
 
     return NextResponse.json(
@@ -142,16 +160,28 @@ export async function PATCH(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (!canManageUsers(admin.role)) {
+      return forbiddenResponse("Only Super Admin can update console users.");
+    }
 
     const body = await request.json();
     const id = Number(body?.id);
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const role = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
+    const rawRole = typeof body?.role === "string" && body.role.trim() ? body.role.trim().toLowerCase() : "admin";
     const newPassword = typeof body?.password === "string" ? body.password : "";
-    if (!ALLOWED_ROLES.has(role)) {
+    if (!ALLOWED_ROLES.has(rawRole)) {
       return NextResponse.json(
         { success: false, error: "Role must be Admin, Super Admin, or Teacher." },
+        { status: 400 }
+      );
+    }
+    const role = normalizeAdminRole(rawRole);
+    const dataScope = normalizeDataScope(body?.dataScope, role);
+
+    if (id === admin.id && role !== "super_admin") {
+      return NextResponse.json(
+        { success: false, error: "You cannot downgrade your own Super Admin role." },
         { status: 400 }
       );
     }
@@ -194,13 +224,13 @@ export async function PATCH(request: NextRequest) {
 
     if (newPassword) {
       await pool.query(
-        "UPDATE admin_users SET name = ?, email = ?, role = ?, password_hash = ? WHERE id = ?",
-        [name, email, role, hashPassword(newPassword), id]
+        "UPDATE admin_users SET name = ?, email = ?, role = ?, data_scope = ?, password_hash = ? WHERE id = ?",
+        [name, email, role, dataScope, hashPassword(newPassword), id]
       );
     } else {
       await pool.query(
-        "UPDATE admin_users SET name = ?, email = ?, role = ? WHERE id = ?",
-        [name, email, role, id]
+        "UPDATE admin_users SET name = ?, email = ?, role = ?, data_scope = ? WHERE id = ?",
+        [name, email, role, dataScope, id]
       );
     }
 
@@ -225,6 +255,9 @@ export async function DELETE(request: NextRequest) {
         { success: false, error: "Unauthorized admin session." },
         { status: 401 }
       );
+    }
+    if (!canManageUsers(admin.role)) {
+      return forbiddenResponse("Only Super Admin can delete console users.");
     }
 
     const id = Number(request.nextUrl.searchParams.get("id"));

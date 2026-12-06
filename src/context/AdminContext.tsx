@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AdminAttemptRecord,
@@ -9,6 +9,18 @@ import {
   StudentEnrollmentGroup,
   TestSection,
 } from "@/types/exam";
+import {
+  AdminDataScope,
+  AdminNavSection,
+  AdminRole,
+  AdminUserMeta,
+  canAccessAdminSection,
+  canManageEnrollments,
+  normalizeAdminRole,
+  normalizeDataScope,
+} from "@/lib/adminRbac";
+
+export type { AdminNavSection, AdminRole, AdminDataScope, AdminUserMeta };
 
 export interface UiQuestionItem {
   id: number;
@@ -29,15 +41,6 @@ export interface UiQuestionItem {
 }
 
 export type UiQuestionInput = Omit<UiQuestionItem, "id">;
-
-export type AdminNavSection =
-  | "overview"
-  | "exam-categories"
-  | "mock-tests"
-  | "questions"
-  | "aspirants"
-  | "users"
-  | "results";
 
 export interface AdminExamCategory {
   id: number;
@@ -71,6 +74,9 @@ export interface MockTestInput {
 }
 
 interface AdminContextType {
+  adminUser: AdminUserMeta | null;
+  adminAuthReady: boolean;
+  canAccessSection: (section: AdminNavSection) => boolean;
   activeSection: AdminNavSection;
   setActiveSection: (section: AdminNavSection) => void;
   testsList: MockTest[];
@@ -119,6 +125,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const [dashboardTab, setDashboardTab] = useState<AdminNavSection>("overview");
+  const [adminUser, setAdminUser] = useState<AdminUserMeta | null>(null);
+  const [adminAuthReady, setAdminAuthReady] = useState<boolean>(false);
+  const adminRoleRef = useRef<AdminRole>("admin");
 
   // Real-time Mock Tests state backed by MySQL (zero hardcoded mock tests)
   const [testsList, setTestsList] = useState<MockTest[]>([]);
@@ -355,13 +364,62 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    fetch("/api/admin/me", { cache: "no-store" })
+      .then((res) => {
+        if (res.ok) return res.json();
+        throw new Error("Unauthorized");
+      })
+      .then((data) => {
+        if (data && data.authenticated && data.user && isMounted) {
+          const role = normalizeAdminRole(data.user.role);
+          const dataScope = normalizeDataScope(data.user.dataScope, role);
+          adminRoleRef.current = role;
+          setAdminUser({
+            id: Number(data.user.id) || 0,
+            name: String(data.user.name || "Jyoti Infotech Admin"),
+            email: String(data.user.email || "jyotiinfotech.04@gmail.com"),
+            role,
+            dataScope,
+          });
+          setAdminAuthReady(true);
+        } else {
+          throw new Error("Invalid admin session");
+        }
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        try {
+          localStorage.removeItem("yet_admin_logged_in");
+          localStorage.removeItem("yet_admin_user");
+          localStorage.removeItem("yet_admin_email");
+        } catch {
+          // fallback
+        }
+        router.replace("/admin");
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
+
   // Initial DB sync + real-time polling every 10s & focus sync
   useEffect(() => {
+    if (!adminAuthReady) return;
+    const allowEnrollments = canManageEnrollments(adminRoleRef.current);
+
     const timer = setTimeout(() => {
       void refreshExamCategories(false);
       void refreshMockTests(false);
       void refreshQuestions(false);
-      void refreshEnrollments(false);
+      if (allowEnrollments) {
+        void refreshEnrollments(false);
+      } else {
+        setEnrollmentsLoading(false);
+      }
       void refreshAttempts(false);
     }, 0);
 
@@ -370,7 +428,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         void refreshExamCategories(true);
         void refreshMockTests(true);
         void refreshQuestions(true);
-        void refreshEnrollments(true);
+        if (canManageEnrollments(adminRoleRef.current)) {
+          void refreshEnrollments(true);
+        }
         void refreshAttempts(true);
       }
     }, 10000);
@@ -379,7 +439,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       void refreshExamCategories(true);
       void refreshMockTests(true);
       void refreshQuestions(true);
-      void refreshEnrollments(true);
+      if (canManageEnrollments(adminRoleRef.current)) {
+        void refreshEnrollments(true);
+      }
       void refreshAttempts(true);
     };
     window.addEventListener("focus", handleFocus);
@@ -389,7 +451,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       clearInterval(pollInterval);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [refreshExamCategories, refreshMockTests, refreshQuestions, refreshEnrollments, refreshAttempts]);
+  }, [adminAuthReady, refreshExamCategories, refreshMockTests, refreshQuestions, refreshEnrollments, refreshAttempts]);
 
   const createExamCategory = useCallback(
     async (input: ExamCategoryInput): Promise<AdminExamCategory> => {
@@ -545,9 +607,20 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     [pathname, router]
   );
 
+  const canAccessSection = useCallback(
+    (section: AdminNavSection) => {
+      if (!adminUser) return false;
+      return canAccessAdminSection(adminUser.role, section);
+    },
+    [adminUser]
+  );
+
   return (
     <AdminContext.Provider
       value={{
+        adminUser,
+        adminAuthReady,
+        canAccessSection,
         activeSection,
         setActiveSection,
         testsList,

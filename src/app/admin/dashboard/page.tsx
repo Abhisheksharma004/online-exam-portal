@@ -2,11 +2,16 @@
 
 import React, { useMemo, useState } from "react";
 import AdminActionButtons from "@/components/AdminActionButtons";
+import AdminAccessDenied from "@/components/AdminAccessDenied";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin } from "@/context/AdminContext";
+import { isFullDataAccess } from "@/lib/adminRbac";
 
 export default function AdminDashboardPage() {
   const {
+    adminUser,
+    adminAuthReady,
+    canAccessSection,
     activeSection,
     setActiveSection,
     testsList,
@@ -222,6 +227,11 @@ export default function AdminDashboardPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  {adminUser && !isFullDataAccess(adminUser) && (
+                    <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                      Own Data Only
+                    </span>
+                  )}
                   <span className="text-xs text-slate-500 font-medium">Live Synced</span>
                   <button
                     type="button"
@@ -392,77 +402,89 @@ export default function AdminDashboardPage() {
                   </div>
 
                   <div className="space-y-2.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection("exam-categories")}
-                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900">Exam Categories</div>
-                        <div className="text-[11px] text-slate-500">{examCategories.length} active categories</div>
-                      </div>
-                      <span className="text-red-600 font-black">&rarr;</span>
-                    </button>
+                    {(!adminAuthReady || canAccessSection("exam-categories")) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("exam-categories")}
+                        className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">Exam Categories</div>
+                          <div className="text-[11px] text-slate-500">{examCategories.length} active categories</div>
+                        </div>
+                        <span className="text-red-600 font-black">&rarr;</span>
+                      </button>
+                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection("mock-tests")}
-                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900">Mock Tests Series</div>
-                        <div className="text-[11px] text-slate-500">{testsList.length} published tests</div>
-                      </div>
-                      <span className="text-red-600 font-black">&rarr;</span>
-                    </button>
+                    {(!adminAuthReady || canAccessSection("mock-tests")) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("mock-tests")}
+                        className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">Mock Tests Series</div>
+                          <div className="text-[11px] text-slate-500">{testsList.length} published tests</div>
+                        </div>
+                        <span className="text-red-600 font-black">&rarr;</span>
+                      </button>
+                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection("questions")}
-                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900">Question Bank</div>
-                        <div className="text-[11px] text-slate-500">{uiQuestions.length} bilingual questions</div>
-                      </div>
-                      <span className="text-red-600 font-black">&rarr;</span>
-                    </button>
+                    {(!adminAuthReady || canAccessSection("questions")) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("questions")}
+                        className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">Question Bank</div>
+                          <div className="text-[11px] text-slate-500">{uiQuestions.length} bilingual questions</div>
+                        </div>
+                        <span className="text-red-600 font-black">&rarr;</span>
+                      </button>
+                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection("aspirants")}
-                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900">Aspirants Directory</div>
-                        <div className="text-[11px] text-slate-500">{totalEnrollmentRecords} total enrollments</div>
-                      </div>
-                      <span className="text-red-600 font-black">&rarr;</span>
-                    </button>
+                    {(!adminAuthReady || canAccessSection("aspirants")) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("aspirants")}
+                        className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">Aspirants Directory</div>
+                          <div className="text-[11px] text-slate-500">{totalEnrollmentRecords} total enrollments</div>
+                        </div>
+                        <span className="text-red-600 font-black">&rarr;</span>
+                      </button>
+                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection("users")}
-                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900">Admin Users</div>
-                        <div className="text-[11px] text-slate-500">Manage console users &amp; roles</div>
-                      </div>
-                      <span className="text-red-600 font-black">&rarr;</span>
-                    </button>
+                    {(!adminAuthReady || canAccessSection("users")) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("users")}
+                        className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">Admin Users</div>
+                          <div className="text-[11px] text-slate-500">Manage console users &amp; roles</div>
+                        </div>
+                        <span className="text-red-600 font-black">&rarr;</span>
+                      </button>
+                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection("results")}
-                      className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900">Results &amp; Ranks</div>
-                        <div className="text-[11px] text-slate-500">{adminAttempts.length} submitted exams</div>
-                      </div>
-                      <span className="text-red-600 font-black">&rarr;</span>
-                    </button>
+                    {(!adminAuthReady || canAccessSection("results")) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("results")}
+                        className="w-full p-3 rounded-md bg-slate-50/80 hover:bg-red-50/50 border border-slate-200 hover:border-red-200 flex items-center justify-between text-left transition cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">Results &amp; Ranks</div>
+                          <div className="text-[11px] text-slate-500">{adminAttempts.length} submitted exams</div>
+                        </div>
+                        <span className="text-red-600 font-black">&rarr;</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -611,7 +633,14 @@ export default function AdminDashboardPage() {
           {/* =========================================================================
               VIEW 5: ASPIRANTS & ENROLLED TESTS DIRECTORY (GROUPED BY STUDENT)
           ========================================================================== */}
-          {activeSection === "aspirants" && (
+          {activeSection === "aspirants" && adminAuthReady && !canAccessSection("aspirants") && (
+            <AdminAccessDenied
+              title="Aspirants Directory Restricted"
+              message="Teachers do not have permission to view or manage the Aspirants Directory."
+            />
+          )}
+
+          {activeSection === "aspirants" && (!adminAuthReady || canAccessSection("aspirants")) && (
             <div className="space-y-5 sm:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>

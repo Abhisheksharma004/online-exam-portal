@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureQuestionsTable, getPool } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { isFullDataAccess } from "@/lib/adminRbac";
 import {
   computePerQuestionMarks,
   fetchAllQuestionsFromDb,
@@ -15,6 +16,7 @@ interface MockTestMetaRow extends mysql.RowDataPacket {
   total_marks: number;
   negative_marking: string;
   languages: string;
+  created_by?: number | null;
 }
 
 export async function GET(request: NextRequest) {
@@ -28,7 +30,8 @@ export async function GET(request: NextRequest) {
     }
 
     await ensureQuestionsTable();
-    const questions = await fetchAllQuestionsFromDb();
+    const scopeAdminId = isFullDataAccess(admin) ? undefined : admin.id;
+    const questions = await fetchAllQuestionsFromDb(undefined, scopeAdminId);
 
     return NextResponse.json(
       {
@@ -78,7 +81,7 @@ export async function POST(request: NextRequest) {
     const pool = await getPool();
 
     const [testRows] = await pool.query<MockTestMetaRow[]>(
-      `SELECT id, category_code, total_questions, total_marks, negative_marking, languages
+      `SELECT id, category_code, total_questions, total_marks, negative_marking, languages, created_by
        FROM mock_tests
        WHERE id = ? LIMIT 1`,
       [mockTestId]
@@ -91,6 +94,9 @@ export async function POST(request: NextRequest) {
     }
 
     const testMeta = testRows[0];
+    if (!isFullDataAccess(admin) && Number(testMeta.created_by) !== admin.id) {
+      return forbiddenResponse("You can only save questions for mock tests you created.");
+    }
     const perQuestionMarks = computePerQuestionMarks(
       Number(testMeta.total_marks),
       Number(testMeta.total_questions)
@@ -149,6 +155,7 @@ export async function POST(request: NextRequest) {
         perQuestionNegative,
         languages,
         explanation || "",
+        admin.id,
       ]);
     }
 
@@ -166,7 +173,7 @@ export async function POST(request: NextRequest) {
       await conn.query("DELETE FROM mock_test_questions WHERE mock_test_id = ?", [mockTestId]);
       await conn.query(
         `INSERT INTO mock_test_questions
-          (mock_test_id, category_code, section_name, slot_index, question_text, options_json, correct_option, marks, negative_marks, languages, explanation)
+          (mock_test_id, category_code, section_name, slot_index, question_text, options_json, correct_option, marks, negative_marks, languages, explanation, created_by)
          VALUES ?`,
         [sanitizedRows]
       );
@@ -218,6 +225,17 @@ export async function DELETE(request: NextRequest) {
 
     await ensureQuestionsTable();
     const pool = await getPool();
+
+    if (!isFullDataAccess(admin)) {
+      const [testRows] = await pool.query<mysql.RowDataPacket[]>(
+        "SELECT id, created_by FROM mock_tests WHERE id = ? LIMIT 1",
+        [mockTestId]
+      );
+      if (testRows.length > 0 && Number(testRows[0].created_by) !== admin.id) {
+        return forbiddenResponse("You can only delete questions from mock tests you created.");
+      }
+    }
+
     const [result] = await pool.query<mysql.ResultSetHeader>(
       "DELETE FROM mock_test_questions WHERE mock_test_id = ?",
       [mockTestId]

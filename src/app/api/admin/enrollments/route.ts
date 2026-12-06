@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureAttemptsTable, ensureEnrollmentsTable, getPool } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { canManageEnrollments, isFullDataAccess } from "@/lib/adminRbac";
 import { EnrolledTestSummary, RegisteredStudentSummary, StudentEnrollmentGroup } from "@/types/exam";
 
 interface AdminEnrollmentJoinRow extends mysql.RowDataPacket {
@@ -35,10 +36,17 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (!canManageEnrollments(admin.role)) {
+      return forbiddenResponse("Teachers do not have access to Aspirants Directory.");
+    }
 
     await ensureEnrollmentsTable();
     await ensureAttemptsTable();
     const pool = await getPool();
+
+    const fullAccess = isFullDataAccess(admin);
+    const enrollmentWhere = fullAccess ? "" : "WHERE m.created_by = ?";
+    const enrollmentParams = fullAccess ? [] : [admin.id];
 
     const [rows] = await pool.query<AdminEnrollmentJoinRow[]>(
       `SELECT e.id AS enrollment_id, e.student_id, e.mock_test_id, e.status, e.enrolled_at,
@@ -56,7 +64,9 @@ export async function GET(request: NextRequest) {
        FROM mock_test_enrollments e
        INNER JOIN students s ON e.student_id = s.id
        INNER JOIN mock_tests m ON e.mock_test_id = m.id
-       ORDER BY e.enrolled_at DESC, e.id DESC`
+       ${enrollmentWhere}
+       ORDER BY e.enrolled_at DESC, e.id DESC`,
+      enrollmentParams
     );
 
     const groupMap = new Map<number, StudentEnrollmentGroup>();
@@ -110,13 +120,20 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const studentWhere = fullAccess
+      ? ""
+      : "WHERE EXISTS (SELECT 1 FROM mock_test_enrollments e2 INNER JOIN mock_tests m2 ON e2.mock_test_id = m2.id WHERE e2.student_id = s.id AND m2.created_by = ?)";
+    const studentParams = fullAccess ? [] : [admin.id];
+
     const [studentRows] = await pool.query<mysql.RowDataPacket[]>(
       `SELECT s.id, s.name, s.email, s.phone, s.target_exam, s.pass_tier,
               s.city, s.state, s.is_profile_completed, s.created_at,
               (SELECT COUNT(*) FROM mock_test_enrollments e WHERE e.student_id = s.id) AS enrolled_count,
               (SELECT COUNT(*) FROM mock_test_attempts a WHERE a.student_id = s.id) AS attempt_count
        FROM students s
-       ORDER BY s.created_at DESC, s.id DESC`
+       ${studentWhere}
+       ORDER BY s.created_at DESC, s.id DESC`,
+      studentParams
     );
 
     const registeredStudents: RegisteredStudentSummary[] = studentRows.map((s) => {
@@ -165,6 +182,9 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (!canManageEnrollments(admin.role)) {
+      return forbiddenResponse("Teachers cannot remove student enrollments.");
+    }
 
     const enrollmentIdParam = request.nextUrl.searchParams.get("enrollmentId");
     const enrollmentId = Number(enrollmentIdParam);
@@ -179,7 +199,10 @@ export async function DELETE(request: NextRequest) {
     const pool = await getPool();
 
     const [found] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT mock_test_id FROM mock_test_enrollments WHERE id = ? LIMIT 1",
+      `SELECT e.mock_test_id, m.created_by AS mock_test_created_by
+       FROM mock_test_enrollments e
+       LEFT JOIN mock_tests m ON e.mock_test_id = m.id
+       WHERE e.id = ? LIMIT 1`,
       [enrollmentId]
     );
     if (found.length === 0) {
@@ -187,6 +210,9 @@ export async function DELETE(request: NextRequest) {
         { success: false, error: "Enrollment record not found." },
         { status: 404 }
       );
+    }
+    if (!isFullDataAccess(admin) && Number(found[0].mock_test_created_by) !== admin.id) {
+      return forbiddenResponse("You can only remove enrollments for mock tests you created.");
     }
 
     await pool.query("DELETE FROM mock_test_enrollments WHERE id = ?", [enrollmentId]);

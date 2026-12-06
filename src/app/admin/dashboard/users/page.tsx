@@ -2,52 +2,43 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import AdminActionButtons from "@/components/AdminActionButtons";
+import AdminAccessDenied from "@/components/AdminAccessDenied";
 import { toast } from "@/components/ToastProvider";
+import { useAdmin } from "@/context/AdminContext";
+import {
+  ADMIN_ROLE_OPTIONS,
+  AdminDataScope,
+  AdminRole,
+  canManageUsers,
+  DATA_SCOPE_OPTIONS,
+  getAdminRoleMeta,
+  getDataScopeMeta,
+} from "@/lib/adminRbac";
 
 interface PortalAdminUser {
   id: number;
   name: string;
   email: string;
-  role: string;
+  role: AdminRole;
+  dataScope: AdminDataScope;
   isSelf: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-type AdminRoleValue = "admin" | "super_admin" | "teacher";
-
-const ROLE_OPTIONS: Array<{ value: AdminRoleValue; label: string; badgeClass: string }> = [
-  {
-    value: "admin",
-    label: "Admin",
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
-  },
-  {
-    value: "super_admin",
-    label: "Super Admin",
-    badgeClass: "bg-red-50 text-red-700 border-red-200",
-  },
-  {
-    value: "teacher",
-    label: "Teacher",
-    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
-  },
-];
-
-const getRoleMeta = (role: string) =>
-  ROLE_OPTIONS.find((r) => r.value === role) ?? {
-    value: role,
-    label: role,
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
-  };
+const ROLE_OPTIONS = ADMIN_ROLE_OPTIONS;
+const getRoleMeta = getAdminRoleMeta;
 
 export default function AdminUsersPage() {
+  const { adminUser, adminAuthReady } = useAdmin();
+  const hasAccess = adminAuthReady && canManageUsers(adminUser?.role);
+
   const [users, setUsers] = useState<PortalAdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | AdminRoleValue>("ALL");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | AdminRole>("ALL");
 
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -56,7 +47,8 @@ export default function AdminUsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
   const [createEmail, setCreateEmail] = useState("");
-  const [createRole, setCreateRole] = useState("admin");
+  const [createRole, setCreateRole] = useState<AdminRole>("admin");
+  const [createDataScope, setCreateDataScope] = useState<AdminDataScope>("all");
   const [createPassword, setCreatePassword] = useState("");
 
   // Edit Modal
@@ -83,11 +75,12 @@ export default function AdminUsersPage() {
   }, []);
 
   useEffect(() => {
+    if (!hasAccess) return;
     const timer = setTimeout(() => {
       void fetchUsers(false);
     }, 0);
     return () => clearTimeout(timer);
-  }, [fetchUsers]);
+  }, [hasAccess, fetchUsers]);
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -118,6 +111,7 @@ export default function AdminUsersPage() {
           name: createName.trim(),
           email: createEmail.trim(),
           role: createRole,
+          dataScope: createRole === "super_admin" ? "all" : createDataScope,
           password: createPassword,
         }),
       });
@@ -131,6 +125,7 @@ export default function AdminUsersPage() {
       setCreateName("");
       setCreateEmail("");
       setCreateRole("admin");
+      setCreateDataScope("all");
       setCreatePassword("");
       await fetchUsers(true);
     } catch (err: unknown) {
@@ -154,6 +149,7 @@ export default function AdminUsersPage() {
           name: user.name.trim(),
           email: user.email.trim(),
           role: user.role,
+          dataScope: user.role === "super_admin" ? "all" : user.dataScope,
           password: password.trim() || undefined,
         }),
       });
@@ -198,13 +194,14 @@ export default function AdminUsersPage() {
       return;
     }
     const csvCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-    const headers = ["ID", "Name", "Email", "Role", "Created Date", "Updated Date"];
+    const headers = ["ID", "Name", "Email", "Role", "Data Scope", "Created Date", "Updated Date"];
     const rows = filteredUsers.map((u) =>
       [
         csvCell(`#ADM-${u.id}`),
         csvCell(u.name),
         csvCell(u.email),
         csvCell(getRoleMeta(u.role).label),
+        csvCell(getDataScopeMeta(u.dataScope, u.role).shortLabel),
         csvCell(new Date(u.createdAt).toLocaleDateString("en-IN")),
         csvCell(new Date(u.updatedAt).toLocaleDateString("en-IN")),
       ].join(",")
@@ -230,6 +227,15 @@ export default function AdminUsersPage() {
       year: "numeric",
     });
   };
+
+  if (adminAuthReady && !canManageUsers(adminUser?.role)) {
+    return (
+      <AdminAccessDenied
+        title="Super Admin Access Required"
+        message="Only Super Admins can view, create, edit, or assign permissions for console user accounts."
+      />
+    );
+  }
 
   return (
     <div className="p-5 sm:p-6 lg:p-8 space-y-6 animate-in fade-in duration-150">
@@ -387,7 +393,7 @@ export default function AdminUsersPage() {
           <select
             value={roleFilter}
             onChange={(e) =>
-              setRoleFilter(e.target.value as "ALL" | AdminRoleValue)
+              setRoleFilter(e.target.value as "ALL" | AdminRole)
             }
             className="w-full bg-slate-50 text-slate-700 text-xs font-bold py-1.5 px-2.5 rounded-md border border-slate-200 focus:outline-none focus:border-red-500 cursor-pointer"
           >
@@ -423,11 +429,18 @@ export default function AdminUsersPage() {
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">{u.email}</div>
                   </div>
-                  <span
-                    className={`px-2 py-0.5 rounded border font-bold text-[10px] uppercase shrink-0 ${getRoleMeta(u.role).badgeClass}`}
-                  >
-                    {getRoleMeta(u.role).label}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span
+                      className={`px-2 py-0.5 rounded border font-bold text-[10px] uppercase ${getRoleMeta(u.role).badgeClass}`}
+                    >
+                      {getRoleMeta(u.role).label}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded border font-bold text-[10px] uppercase ${getDataScopeMeta(u.dataScope, u.role).badgeClass}`}
+                    >
+                      {getDataScopeMeta(u.dataScope, u.role).shortLabel}
+                    </span>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500">
                   <span>Created {formatDate(u.createdAt)}</span>
@@ -452,6 +465,7 @@ export default function AdminUsersPage() {
                 <th className="py-2.5 px-3 whitespace-nowrap">Name</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Email</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Role</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Data Scope</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Created</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Updated</th>
                 <th className="py-2.5 px-3 whitespace-nowrap text-right">Actions</th>
@@ -460,13 +474,13 @@ export default function AdminUsersPage() {
             <tbody className="divide-y divide-slate-100">
               {loading && users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500 font-bold">
+                  <td colSpan={8} className="py-12 text-center text-slate-500 font-bold">
                     Loading users...
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     No users match your filter.
                   </td>
                 </tr>
@@ -490,6 +504,13 @@ export default function AdminUsersPage() {
                         className={`px-2 py-0.5 rounded border font-bold text-[10px] uppercase ${getRoleMeta(u.role).badgeClass}`}
                       >
                         {getRoleMeta(u.role).label}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-0.5 rounded border font-bold text-[10px] uppercase ${getDataScopeMeta(u.dataScope, u.role).badgeClass}`}
+                      >
+                        {getDataScopeMeta(u.dataScope, u.role).shortLabel}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-[11px] text-slate-500 whitespace-nowrap">
@@ -561,7 +582,13 @@ export default function AdminUsersPage() {
                 <label className="block font-bold text-slate-700 mb-1">Role</label>
                 <select
                   value={createRole}
-                  onChange={(e) => setCreateRole(e.target.value)}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as AdminRole;
+                    setCreateRole(nextRole);
+                    if (nextRole === "super_admin") {
+                      setCreateDataScope("all");
+                    }
+                  }}
                   className="w-full p-2.5 rounded-md border border-slate-200 bg-white focus:outline-none focus:border-red-500"
                 >
                   {ROLE_OPTIONS.map((r) => (
@@ -570,6 +597,27 @@ export default function AdminUsersPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Data Access Scope</label>
+                <select
+                  value={createRole === "super_admin" ? "all" : createDataScope}
+                  disabled={createRole === "super_admin"}
+                  onChange={(e) => setCreateDataScope(e.target.value as AdminDataScope)}
+                  className="w-full p-2.5 rounded-md border border-slate-200 bg-white focus:outline-none focus:border-red-500 disabled:bg-slate-50 disabled:text-slate-500"
+                >
+                  {DATA_SCOPE_OPTIONS.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {createRole === "super_admin"
+                    ? "Super Admin always has Full Data access across all records."
+                    : "Choose whether this user sees all platform data or only records they created."}
+                </p>
               </div>
 
               <div>
@@ -663,13 +711,19 @@ export default function AdminUsersPage() {
                 <label className="block font-bold text-slate-700 mb-1">Role</label>
                 <select
                   value={editingUser.user.role}
-                  onChange={(e) =>
+                  disabled={editingUser.user.isSelf}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as AdminRole;
                     setEditingUser({
                       ...editingUser,
-                      user: { ...editingUser.user, role: e.target.value },
-                    })
-                  }
-                  className="w-full p-2.5 rounded-md border border-slate-200 bg-white focus:outline-none focus:border-red-500"
+                      user: {
+                        ...editingUser.user,
+                        role: nextRole,
+                        dataScope: nextRole === "super_admin" ? "all" : editingUser.user.dataScope,
+                      },
+                    });
+                  }}
+                  className="w-full p-2.5 rounded-md border border-slate-200 bg-white focus:outline-none focus:border-red-500 disabled:bg-slate-50 disabled:text-slate-500"
                 >
                   {ROLE_OPTIONS.map((r) => (
                     <option key={r.value} value={r.value}>
@@ -677,6 +731,35 @@ export default function AdminUsersPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Data Access Scope</label>
+                <select
+                  value={editingUser.user.role === "super_admin" ? "all" : editingUser.user.dataScope}
+                  disabled={editingUser.user.role === "super_admin"}
+                  onChange={(e) =>
+                    setEditingUser({
+                      ...editingUser,
+                      user: {
+                        ...editingUser.user,
+                        dataScope: e.target.value as AdminDataScope,
+                      },
+                    })
+                  }
+                  className="w-full p-2.5 rounded-md border border-slate-200 bg-white focus:outline-none focus:border-red-500 disabled:bg-slate-50 disabled:text-slate-500"
+                >
+                  {DATA_SCOPE_OPTIONS.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {editingUser.user.role === "super_admin"
+                    ? "Super Admin always has Full Data access."
+                    : "Control whether this user sees full data or only their own created records."}
+                </p>
               </div>
 
               <div>

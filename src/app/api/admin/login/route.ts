@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getPool, initDb, verifyPassword } from "@/lib/db";
+import { normalizeAdminRole, normalizeDataScope } from "@/lib/adminRbac";
 import mysql from "mysql2/promise";
 
 export async function POST(request: NextRequest) {
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
     // 2. Query admin user from MySQL database
     const pool = await getPool();
     const [rows] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT id, email, password_hash, name, role FROM admin_users WHERE LOWER(email) = ? LIMIT 1",
+      "SELECT id, email, password_hash, name, role, data_scope FROM admin_users WHERE LOWER(email) = ? LIMIT 1",
       [cleanEmail]
     );
 
@@ -64,12 +65,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const normalizedRole = normalizeAdminRole(user.role);
+    const effectiveScope = normalizeDataScope(user.data_scope, normalizedRole);
+
     // 4. Create secure session token
     const tokenPayload = {
       userId: user.id,
       email: user.email,
       name: user.name,
-      role: user.role,
+      role: normalizedRole,
+      dataScope: effectiveScope,
       loginTime: Date.now(),
     };
     const sessionToken = Buffer.from(JSON.stringify(tokenPayload)).toString("base64url");
@@ -91,7 +96,8 @@ export async function POST(request: NextRequest) {
         id: user.id,
         email: user.email,
         name: user.name,
-        role: user.role,
+        role: normalizedRole,
+        dataScope: effectiveScope,
       },
     });
   } catch (error: unknown) {

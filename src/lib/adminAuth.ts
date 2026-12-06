@@ -1,17 +1,24 @@
-import { NextRequest } from "next/server";
-import { getPool } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
+import { getPool, initDb } from "@/lib/db";
 import mysql from "mysql2/promise";
+import {
+  AdminDataScope,
+  AdminRole,
+  normalizeAdminRole,
+  normalizeDataScope,
+} from "@/lib/adminRbac";
 
 export interface AuthenticatedAdmin {
   id: number;
   email: string;
   name: string;
-  role: string;
+  role: AdminRole;
+  dataScope: AdminDataScope;
 }
 
 /**
  * Verifies the yet_admin_session cookie against the admin_users MySQL table.
- * Returns the authenticated admin user or null if invalid/unauthenticated.
+ * Returns the authenticated admin user with normalized role & data scope, or null if invalid.
  */
 export async function verifyAdminSession(
   request: NextRequest
@@ -33,9 +40,10 @@ export async function verifyAdminSession(
     return null;
   }
 
+  await initDb();
   const pool = await getPool();
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
-    "SELECT id, email, name, role FROM admin_users WHERE id = ? LIMIT 1",
+    "SELECT id, email, name, role, data_scope FROM admin_users WHERE id = ? LIMIT 1",
     [tokenData.userId]
   );
 
@@ -44,10 +52,20 @@ export async function verifyAdminSession(
   }
 
   const user = rows[0];
+  const role = normalizeAdminRole(user.role);
+  const dataScope = normalizeDataScope(user.data_scope, role);
+
   return {
     id: Number(user.id),
     email: String(user.email),
     name: String(user.name),
-    role: String(user.role),
+    role,
+    dataScope,
   };
+}
+
+export function forbiddenResponse(
+  message = "You do not have permission to perform this action."
+) {
+  return NextResponse.json({ success: false, error: message }, { status: 403 });
 }

@@ -4,6 +4,8 @@ import React, { useMemo, useState } from "react";
 import { toast } from "@/components/ToastProvider";
 import { useAdmin, AdminExamCategory } from "@/context/AdminContext";
 import AdminActionButtons from "@/components/AdminActionButtons";
+import AdminAccessDenied from "@/components/AdminAccessDenied";
+import { canManageCategories } from "@/lib/adminRbac";
 
 const formatUpdatedTimestamp = (iso: string | undefined) => {
   if (!iso) return "—";
@@ -20,6 +22,8 @@ const formatUpdatedTimestamp = (iso: string | undefined) => {
 
 export default function AdminExamCategoriesPage() {
   const {
+    adminUser,
+    adminAuthReady,
     examCategories,
     testsList,
     categoriesLoading,
@@ -160,6 +164,15 @@ export default function AdminExamCategoriesPage() {
 
   const activeCount = examCategories.filter((c) => c.isActive).length;
   const draftCount = examCategories.filter((c) => !c.isActive).length;
+
+  if (adminAuthReady && !canManageCategories(adminUser?.role)) {
+    return (
+      <AdminAccessDenied
+        title="Exam Categories Restricted"
+        message="Teachers cannot view or modify Exam Categories management. Switch to Mock Tests Series or Question Bank."
+      />
+    );
+  }
 
   return (
     <div className="p-5 sm:p-6 lg:p-8 space-y-6 animate-in fade-in duration-150">

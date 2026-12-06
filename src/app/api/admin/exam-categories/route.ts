@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureExamCategoriesTable, getPool } from "@/lib/db";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
+import { canManageCategories } from "@/lib/adminRbac";
 import {
   CategoryDbRow,
   getStudentCountsByTarget,
@@ -55,6 +56,9 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (!canManageCategories(admin.role)) {
+      return forbiddenResponse("Teachers cannot create exam categories.");
+    }
 
     const body = await request.json();
     const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -85,9 +89,9 @@ export async function POST(request: NextRequest) {
     }
 
     const [result] = await pool.query<mysql.ResultSetHeader>(
-      `INSERT INTO exam_categories (name, code, target_exams, display_count, is_active)
-       VALUES (?, ?, ?, ?, ?)`,
-      [name, code, targetExams, displayCount || "0+ Tests", isActive ? 1 : 0]
+      `INSERT INTO exam_categories (name, code, target_exams, display_count, is_active, created_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [name, code, targetExams, displayCount || "0+ Tests", isActive ? 1 : 0, admin.id]
     );
 
     const [createdRows] = await pool.query<CategoryDbRow[]>(
