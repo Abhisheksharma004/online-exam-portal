@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, connection } from "next/server";
 import mysql from "mysql2/promise";
 import { ensureExamCategoriesTable, ensureMockTestsTables, getPool } from "@/lib/db";
 
@@ -16,6 +16,7 @@ interface MockTestCountRow extends mysql.RowDataPacket {
 }
 
 export async function GET() {
+  await connection();
   try {
     await ensureExamCategoriesTable();
     await ensureMockTestsTables();
