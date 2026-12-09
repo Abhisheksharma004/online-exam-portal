@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unstable_rethrow } from "next/navigation";
 import { verifyStudentSession } from "@/lib/studentAuth";
 import { fetchSingleMockTestFromDb } from "@/lib/mockTestHelpers";
 import { fetchAllQuestionsFromDb } from "@/lib/questionHelpers";
@@ -75,6 +76,7 @@ export async function GET(
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error: unknown) {
+    unstable_rethrow(error);
     console.error("GET /api/student/exams/[testId] error:", error);
     return NextResponse.json(
       { success: false, error: "Failed to load exam questions." },

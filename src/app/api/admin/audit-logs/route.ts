@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unstable_rethrow } from "next/navigation";
 import mysql from "mysql2/promise";
 import { ensureAuditLogsTable, getPool } from "@/lib/db";
 import { forbiddenResponse, verifyAdminSession } from "@/lib/adminAuth";
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error: unknown) {
+    unstable_rethrow(error);
     console.error("GET /api/admin/audit-logs error:", error);
     return NextResponse.json(
       { success: false, error: "Failed to load audit logs." },
