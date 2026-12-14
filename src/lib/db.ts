@@ -138,6 +138,41 @@ async function ensureColumnExists(
   }
 }
 
+async function ensureAutoIncrementPrimaryKey(
+  pool: mysql.Pool,
+  tableName: string
+): Promise<void> {
+  try {
+    const [cols] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_KEY, EXTRA
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'id'
+       LIMIT 1`,
+      [tableName]
+    );
+    if (!cols || cols.length === 0) return;
+
+    const columnKey = String(cols[0].COLUMN_KEY || "").toUpperCase();
+    const extra = String(cols[0].EXTRA || "").toLowerCase();
+    const hasPrimaryKey = columnKey === "PRI";
+    const hasAutoIncrement = extra.includes("auto_increment");
+
+    if (hasPrimaryKey && hasAutoIncrement) return;
+
+    if (!hasPrimaryKey) {
+      await pool.query(
+        `ALTER TABLE \`${tableName}\` MODIFY COLUMN id INT NOT NULL AUTO_INCREMENT, ADD PRIMARY KEY (id)`
+      );
+    } else {
+      await pool.query(
+        `ALTER TABLE \`${tableName}\` MODIFY COLUMN id INT NOT NULL AUTO_INCREMENT`
+      );
+    }
+  } catch (err) {
+    console.warn(`${tableName}.id auto_increment migration notice:`, err);
+  }
+}
+
 const DB_SCHEMA_VERSION = 3;
 
 export async function initDb(): Promise<void> {
@@ -620,6 +655,8 @@ export async function ensureAdminPasswordResetsTable(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
+  await ensureAutoIncrementPrimaryKey(pool, "admin_password_resets");
+
   global._mysqlAdminPasswordResetsInitialized = true;
 }
 
@@ -653,6 +690,8 @@ export async function ensureAuditLogsTable(): Promise<void> {
           INDEX idx_audit_created (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
+
+      await ensureAutoIncrementPrimaryKey(pool, "admin_audit_logs");
     }
   );
 }

@@ -145,6 +145,13 @@ export async function verifyAdminSession(
   };
 }
 
+export function isHttpsRequest(request: NextRequest): boolean {
+  return (
+    request.nextUrl.protocol === "https:" ||
+    request.headers.get("x-forwarded-proto") === "https"
+  );
+}
+
 export function forbiddenResponse(
   message = "You do not have permission to perform this action."
 ) {

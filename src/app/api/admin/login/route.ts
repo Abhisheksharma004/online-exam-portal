@@ -6,7 +6,7 @@ import {
   normalizeDataScope,
   resolveEffectivePermissions,
 } from "@/lib/adminRbac";
-import { createAdminSessionToken } from "@/lib/adminAuth";
+import { createAdminSessionToken, isHttpsRequest } from "@/lib/adminAuth";
 import { recordAdminAuditLog } from "@/lib/adminAudit";
 import mysql from "mysql2/promise";
 
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
     const cookieStore = await cookies();
     cookieStore.set("yet_admin_session", sessionToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttpsRequest(request),
       sameSite: "lax",
       path: "/",
       ...(rememberSession ? { maxAge: 60 * 60 * 24 * 7 } : {}),

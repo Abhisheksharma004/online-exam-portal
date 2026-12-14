@@ -1,13 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { isHttpsRequest } from "@/lib/adminAuth";
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const isHttps = isHttpsRequest(request);
   const cookieStore = await cookies();
 
   // 1. Clear via cookieStore with root path
   cookieStore.set("yet_student_session", "", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     sameSite: "lax",
     path: "/",
     maxAge: 0,
@@ -26,7 +28,7 @@ export async function POST() {
 
   response.cookies.set("yet_student_session", "", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     sameSite: "lax",
     path: "/",
     maxAge: 0,
