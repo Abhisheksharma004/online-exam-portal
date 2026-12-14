@@ -6,33 +6,64 @@ export interface SendOtpEmailResult {
   mode: "resend" | "smtp" | "preview";
 }
 
-function buildOtpEmailContent(userName: string, otp: string, portalLabel = "student account") {
-  const safeName = userName || "User";
-  const subject = `${otp} is your password reset OTP - Your Exams Test`;
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildOtpEmailContent(
+  userName: string,
+  otp: string,
+  purpose: "reset" | "register",
+  portalLabel = "student account"
+) {
+  const safeName = escapeHtml(userName || "User");
+  const isRegister = purpose === "register";
+  const subject = isRegister
+    ? `${otp} is your registration verification OTP - Your Exams Test`
+    : `${otp} is your password reset OTP - Your Exams Test`;
+
+  const subtitle = isRegister
+    ? "Student Registration Email Verification"
+    : `Password Reset Verification (${portalLabel})`;
+
+  const introLine = isRegister
+    ? "Use the 7-digit OTP below to verify your email address and complete your Your Exams Test student registration:"
+    : `Use the 7-digit OTP below to reset your ${portalLabel} password:`;
+
+  const ignoreLine = isRegister
+    ? "If you did not try to register an account, you can safely ignore this email."
+    : "If you did not request this reset, you can safely ignore this email.";
+
   const text = [
-    `Hello ${safeName},`,
+    `Hello ${userName || "User"},`,
     "",
-    `Your 7-digit One-Time Password (OTP) to reset your Your Exams Test ${portalLabel} password is: ${otp}`,
+    isRegister
+      ? `Your 7-digit One-Time Password (OTP) to verify your email for Your Exams Test student registration is: ${otp}`
+      : `Your 7-digit One-Time Password (OTP) to reset your Your Exams Test ${portalLabel} password is: ${otp}`,
     "",
     "This code is valid for 10 minutes. Do not share this OTP with anyone.",
     "",
-    "If you did not request a password reset, please ignore this email.",
+    ignoreLine,
   ].join("\n");
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #fecaca; border-radius: 10px; overflow: hidden; background: #ffffff;">
       <div style="background: #dc2626; color: #ffffff; padding: 18px 24px;">
         <h2 style="margin: 0; font-size: 18px; font-weight: 800; letter-spacing: 0.3px;">YOUR EXAMS TEST</h2>
-        <p style="margin: 4px 0 0; font-size: 12px; opacity: 0.9;">Password Reset Verification (${portalLabel})</p>
+        <p style="margin: 4px 0 0; font-size: 12px; opacity: 0.9;">${subtitle}</p>
       </div>
       <div style="padding: 24px; color: #1f2937; font-size: 14px; line-height: 1.6;">
         <p style="margin: 0 0 12px;">Hello <strong>${safeName}</strong>,</p>
-        <p style="margin: 0 0 16px;">Use the 7-digit OTP below to reset your ${portalLabel} password:</p>
+        <p style="margin: 0 0 16px;">${introLine}</p>
         <div style="background: #fef2f2; border: 1px dashed #dc2626; border-radius: 8px; padding: 16px; text-align: center; margin: 16px 0;">
           <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 28px; font-weight: 900; letter-spacing: 6px; color: #dc2626;">${otp}</span>
         </div>
         <p style="margin: 0 0 8px; font-size: 12px; color: #4b5563;">This OTP expires in <strong>10 minutes</strong>. Never share it with anyone.</p>
-        <p style="margin: 0; font-size: 12px; color: #6b7280;">If you did not request this reset, you can safely ignore this email.</p>
+        <p style="margin: 0; font-size: 12px; color: #6b7280;">${ignoreLine}</p>
       </div>
     </div>
   `;
@@ -181,18 +212,14 @@ export function isEmailDeliveryConfigured(): boolean {
   return hasResend || hasSmtp;
 }
 
-/**
- * Sends a 7-digit password reset OTP via Resend API or SMTP when configured,
- * otherwise logs an explicit preview OTP in non-production environments.
- */
-export async function sendPasswordResetOtpEmail(
+async function dispatchOtpEmail(
   toEmail: string,
-  userName: string,
-  otp: string,
-  portalLabel = "student account"
+  subject: string,
+  text: string,
+  html: string,
+  previewLabel: string,
+  otp: string
 ): Promise<SendOtpEmailResult> {
-  const { subject, text, html } = buildOtpEmailContent(userName, otp, portalLabel);
-
   if (process.env.RESEND_API_KEY) {
     const fromAddress = process.env.MAIL_FROM || process.env.SMTP_FROM || "onboarding@resend.dev";
     const res = await fetch("https://api.resend.com/emails", {
@@ -223,6 +250,33 @@ export async function sendPasswordResetOtpEmail(
     return { delivered: true, mode: "smtp" };
   }
 
-  console.info(`[Password Reset OTP Preview] Email: ${toEmail} | 7-Digit OTP: ${otp}`);
+  console.info(`[${previewLabel}] Email: ${toEmail} | 7-Digit OTP: ${otp}`);
   return { delivered: false, mode: "preview" };
+}
+
+/**
+ * Sends a 7-digit password reset OTP via Resend API or SMTP when configured,
+ * otherwise logs an explicit preview OTP in non-production environments.
+ */
+export async function sendPasswordResetOtpEmail(
+  toEmail: string,
+  userName: string,
+  otp: string,
+  portalLabel = "student account"
+): Promise<SendOtpEmailResult> {
+  const { subject, text, html } = buildOtpEmailContent(userName, otp, "reset", portalLabel);
+  return dispatchOtpEmail(toEmail, subject, text, html, "Password Reset OTP Preview", otp);
+}
+
+/**
+ * Sends a 7-digit student registration verification OTP via Resend API or SMTP when configured,
+ * otherwise logs an explicit preview OTP in non-production environments.
+ */
+export async function sendRegistrationOtpEmail(
+  toEmail: string,
+  userName: string,
+  otp: string
+): Promise<SendOtpEmailResult> {
+  const { subject, text, html } = buildOtpEmailContent(userName, otp, "register", "student account");
+  return dispatchOtpEmail(toEmail, subject, text, html, "Student Registration OTP Preview", otp);
 }

@@ -24,6 +24,7 @@ declare global {
   var _mysqlRatingsInitialized: boolean | undefined;
   var _mysqlBookmarksInitialized: boolean | undefined;
   var _mysqlPasswordResetsInitialized: boolean | undefined;
+  var _mysqlRegistrationOtpsInitialized: boolean | undefined;
   var _mysqlAdminPasswordResetsInitialized: boolean | undefined;
   var _mysqlAuditLogsInitialized: boolean | undefined;
 }
@@ -596,6 +597,38 @@ export async function ensureBookmarksTable(): Promise<void> {
   `);
 
   global._mysqlBookmarksInitialized = true;
+}
+
+/**
+ * Ensures student_registration_otps table exists across hot reloads.
+ */
+export async function ensureStudentRegistrationOtpsTable(): Promise<void> {
+  return runSingleFlight(
+    () => Boolean(global._mysqlRegistrationOtpsInitialized),
+    () => {
+      global._mysqlRegistrationOtpsInitialized = true;
+    },
+    "ensureStudentRegistrationOtpsTable",
+    async () => {
+      await initDb();
+      const pool = await getPool();
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS student_registration_otps (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          email VARCHAR(191) NOT NULL,
+          otp_hash VARCHAR(255) NOT NULL,
+          expires_at DATETIME NOT NULL,
+          attempts INT NOT NULL DEFAULT 0,
+          used_at DATETIME DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_reg_otp_email (email)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await ensureAutoIncrementPrimaryKey(pool, "student_registration_otps");
+    }
+  );
 }
 
 /**

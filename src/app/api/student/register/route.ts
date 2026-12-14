@@ -1,48 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getPool, initDb, hashPassword } from "@/lib/db";
 import mysql from "mysql2/promise";
+import { getPool, hashPassword, initDb } from "@/lib/db";
+import { isHttpsRequest } from "@/lib/adminAuth";
+import {
+  validateRegistrationFields,
+  verifyStudentRegistrationOtp,
+} from "@/lib/studentRegistration";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { name, email, phone, targetExam, password } = body;
-
-    // Validation
-    if (!name || typeof name !== "string" || name.trim().length < 2) {
-      return NextResponse.json(
-        { success: false, error: "Please enter a valid full name (minimum 2 characters)." },
-        { status: 400 }
-      );
+    const body = (await request.json()) as Record<string, unknown>;
+    const validation = validateRegistrationFields(body);
+    if (!validation.ok) {
+      return validation.response;
     }
 
-    if (!email || typeof email !== "string" || !email.includes("@")) {
-      return NextResponse.json(
-        { success: false, error: "Please enter a valid email address." },
-        { status: 400 }
-      );
-    }
+    const {
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      targetExam: cleanTargetExam,
+      password,
+    } = validation.data;
 
-    if (!phone || typeof phone !== "string" || phone.trim().length < 10) {
-      return NextResponse.json(
-        { success: false, error: "Please enter a valid 10-digit mobile number." },
-        { status: 400 }
-      );
-    }
-
-    if (!password || typeof password !== "string" || password.length < 6) {
-      return NextResponse.json(
-        { success: false, error: "Password must be at least 6 characters long." },
-        { status: 400 }
-      );
-    }
-
-    const cleanName = name.trim();
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = phone.trim();
-    const cleanTargetExam = (typeof targetExam === "string" && targetExam.trim()) || "SSC CGL";
-
-    // 1. Ensure database & students table are created
     try {
       await initDb();
     } catch (dbInitErr) {
@@ -56,35 +37,59 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const pool = await getPool();
-
-    // 2. Check if student email is already registered
-    const [existingRows] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT id FROM students WHERE LOWER(email) = ? LIMIT 1",
-      [cleanEmail]
-    );
-
-    if (existingRows && existingRows.length > 0) {
+    const otpCheck = await verifyStudentRegistrationOtp(cleanEmail, body.otp);
+    if (!otpCheck.ok) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "An account with this email address already exists. Please Sign In.",
-        },
-        { status: 409 }
+        { success: false, error: otpCheck.error },
+        { status: otpCheck.status }
       );
     }
 
-    // 3. Hash password with PBKDF2 (SHA-512) and insert into MySQL
-    const passwordHash = hashPassword(password);
+    const pool = await getPool();
+    const conn = await pool.getConnection();
+    let insertedStudentId = 0;
 
-    const [insertResult] = await pool.query<mysql.ResultSetHeader>(
-      "INSERT INTO students (name, email, phone, target_exam, password_hash) VALUES (?, ?, ?, ?, ?)",
-      [cleanName, cleanEmail, cleanPhone, cleanTargetExam, passwordHash]
-    );
+    try {
+      await conn.beginTransaction();
 
-    // 4. Create session token
+      const [existingRows] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT id FROM students WHERE LOWER(email) = ? LIMIT 1",
+        [cleanEmail]
+      );
+
+      if (existingRows && existingRows.length > 0) {
+        await conn.rollback();
+        return NextResponse.json(
+          {
+            success: false,
+            error: "An account with this email address already exists. Please Sign In.",
+          },
+          { status: 409 }
+        );
+      }
+
+      const passwordHash = hashPassword(password);
+      const [insertResult] = await conn.query<mysql.ResultSetHeader>(
+        "INSERT INTO students (name, email, phone, target_exam, password_hash) VALUES (?, ?, ?, ?, ?)",
+        [cleanName, cleanEmail, cleanPhone, cleanTargetExam, passwordHash]
+      );
+      insertedStudentId = insertResult.insertId;
+
+      await conn.query(
+        "UPDATE student_registration_otps SET used_at = NOW() WHERE LOWER(email) = ? AND used_at IS NULL",
+        [cleanEmail]
+      );
+
+      await conn.commit();
+    } catch (txErr) {
+      await conn.rollback();
+      throw txErr;
+    } finally {
+      conn.release();
+    }
+
     const tokenPayload = {
-      studentId: insertResult.insertId,
+      studentId: insertedStudentId,
       name: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
@@ -94,15 +99,10 @@ export async function POST(request: NextRequest) {
     };
     const sessionToken = Buffer.from(JSON.stringify(tokenPayload)).toString("base64url");
 
-    // 5. Set session cookie (Supports both HTTPS and plain HTTP over IP address)
-    const isHttps =
-      request.nextUrl.protocol === "https:" ||
-      request.headers.get("x-forwarded-proto") === "https";
-
     const cookieStore = await cookies();
     cookieStore.set("yet_student_session", sessionToken, {
       httpOnly: true,
-      secure: isHttps,
+      secure: isHttpsRequest(request),
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 30, // 30 days
@@ -110,9 +110,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Student account created successfully.",
+      message: "Email verified and student account created successfully.",
       user: {
-        id: insertResult.insertId,
+        id: insertedStudentId,
         name: cleanName,
         email: cleanEmail,
         phone: cleanPhone,

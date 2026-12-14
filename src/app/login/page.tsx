@@ -21,7 +21,7 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  // Student Registration Fields (Simple Basic Details)
+  // Student Registration Fields (Simple Basic Details + 7-Digit Email OTP)
   const [regFullName, setRegFullName] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regPhone, setRegPhone] = useState("");
@@ -29,10 +29,22 @@ export default function LoginPage() {
   const [regPassword, setRegPassword] = useState("");
   const [regConfirmPassword, setRegConfirmPassword] = useState("");
   const [regShowPassword, setRegShowPassword] = useState(false);
+  const [regStep, setRegStep] = useState<"details" | "otp">("details");
+  const [regOtp, setRegOtp] = useState("");
+  const [regResendCooldown, setRegResendCooldown] = useState(0);
+  const [regPreviewOtpHint, setRegPreviewOtpHint] = useState<string | null>(null);
 
   // State Feedback
   const [isLoading, setIsLoading] = useState(false);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
+
+  useEffect(() => {
+    if (regResendCooldown <= 0) return;
+    const id = window.setInterval(() => {
+      setRegResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [regResendCooldown]);
 
   // Fetch live active exam categories from MySQL database
   useEffect(() => {
@@ -137,19 +149,19 @@ export default function LoginPage() {
     }
   };
 
-  // Registration Submission (Stores Data in MySQL Database)
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Registration Step 1: Validate Details & Send 7-Digit Email Verification OTP
+  const handleSendRegisterOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
 
     if (!regFullName.trim() || regFullName.trim().length < 2) {
       toast.error("Please enter your full name (minimum 2 characters).");
       return;
     }
-    if (!regEmail.trim() || !regEmail.includes("@")) {
+    if (!regEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.trim())) {
       toast.error("Please enter a valid email address.");
       return;
     }
-    if (!regPhone.trim() || regPhone.trim().length < 10) {
+    if (!regPhone.trim() || regPhone.replace(/\D/g, "").length < 10) {
       toast.error("Please enter a valid 10-digit mobile number.");
       return;
     }
@@ -159,6 +171,53 @@ export default function LoginPage() {
     }
     if (regPassword !== regConfirmPassword) {
       toast.error("Passwords do not match. Please re-enter.");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/student/send-register-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: regFullName.trim(),
+          email: regEmail.trim().toLowerCase(),
+          phone: regPhone.trim(),
+          targetExam: regTargetExam,
+          password: regPassword,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (typeof data.retryAfterSeconds === "number") {
+          setRegResendCooldown(data.retryAfterSeconds);
+        }
+        toast.error(data.error || "Could not send verification OTP.");
+        setIsLoading(false);
+        return;
+      }
+
+      setRegPreviewOtpHint(typeof data.previewOtp === "string" ? data.previewOtp : null);
+      setRegResendCooldown(Number(data.cooldownSeconds) || 45);
+      setRegOtp("");
+      setRegStep("otp");
+      toast.success(data.message || "7-digit verification OTP sent to your email.");
+    } catch (err: unknown) {
+      console.error("Send registration OTP error:", err);
+      toast.error("Could not connect to server. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Registration Step 2: Verify 7-Digit Email OTP & Create Account in MySQL
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const cleanOtp = regOtp.replace(/\D/g, "");
+    if (!/^\d{7}$/.test(cleanOtp)) {
+      toast.error("Please enter the complete 7-digit email OTP.");
       return;
     }
 
@@ -174,6 +233,7 @@ export default function LoginPage() {
           phone: regPhone.trim(),
           targetExam: regTargetExam,
           password: regPassword,
+          otp: cleanOtp,
         }),
       });
 
@@ -404,7 +464,9 @@ export default function LoginPage() {
               {authMode === "signin"
                 ? "Enter your credentials to access your mock tests and reports"
                 : authMode === "register"
-                  ? "Fill in your basic details to start practicing free mock tests"
+                  ? regStep === "details"
+                    ? "Fill in your basic details to verify your email and create your account"
+                    : `Enter the 7-digit verification OTP sent to ${regEmail.trim().toLowerCase()}`
                   : forgotStep === "email"
                     ? "Enter your registered email to receive a 7-digit verification OTP"
                     : forgotStep === "otp"
@@ -522,6 +584,9 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    setRegStep("details");
+                    setRegOtp("");
+                    setRegPreviewOtpHint(null);
                     setAuthMode("register");
                   }}
                   className="font-bold text-red-600 hover:underline cursor-pointer ml-1"
@@ -533,10 +598,38 @@ export default function LoginPage() {
           )}
 
           {/* =========================================================================
-              MODE 2: STUDENT REGISTRATION FORM (SIMPLE BASIC DETAILS)
+              MODE 2: STUDENT REGISTRATION FORM (BASIC DETAILS + 7-DIGIT EMAIL OTP)
           ========================================================================== */}
           {authMode === "register" && (
-            <form onSubmit={handleRegister} className="space-y-3.5">
+            <div className="space-y-4">
+              {/* Step Indicator */}
+              <div className="grid grid-cols-2 gap-2 text-[11px] font-bold">
+                {[
+                  { id: "details", label: "1. Basic Details" },
+                  { id: "otp", label: "2. Verify Email OTP" },
+                ].map((s, idx) => {
+                  const activeIdx = regStep === "details" ? 0 : 1;
+                  const isDone = idx < activeIdx;
+                  const isCurrent = idx === activeIdx;
+                  return (
+                    <div
+                      key={s.id}
+                      className={`py-1.5 px-2 rounded-md text-center border ${
+                        isCurrent
+                          ? "bg-red-50 border-red-300 text-red-700"
+                          : isDone
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                            : "bg-slate-50 border-slate-200 text-slate-400"
+                      }`}
+                    >
+                      {s.label}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {regStep === "details" ? (
+                <form onSubmit={handleSendRegisterOtp} className="space-y-3.5">
               {/* Full Name */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-gray-800 block">
@@ -680,7 +773,7 @@ export default function LoginPage() {
                 </label>
               </div>
 
-              {/* Submit Registration Button */}
+              {/* Submit Registration Step 1 Button */}
               <button
                 type="submit"
                 disabled={isLoading}
@@ -689,7 +782,7 @@ export default function LoginPage() {
                 {isLoading ? (
                   <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                 ) : (
-                  <span>Register &amp; Create Free Account</span>
+                  <span>Send Email OTP &amp; Continue</span>
                 )}
               </button>
 
@@ -707,6 +800,76 @@ export default function LoginPage() {
                 </button>
               </div>
             </form>
+              ) : (
+                <form onSubmit={handleRegister} className="space-y-4">
+                  {regPreviewOtpHint && (
+                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                      <div className="font-bold">Local Dev Email Preview (No SMTP Configured)</div>
+                      <div>
+                        Your 7-digit OTP is:{" "}
+                        <strong className="font-mono text-sm tracking-widest text-red-700">
+                          {regPreviewOtpHint}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-bold text-gray-800 block">
+                        Enter 7-Digit Email OTP
+                      </label>
+                      <span className="text-[11px] font-mono font-bold text-gray-500">
+                        {regOtp.length}/7 digits
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={7}
+                      required
+                      value={regOtp}
+                      onChange={(e) => setRegOtp(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                      placeholder="•••••••"
+                      className="w-full bg-white border border-gray-300 focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-lg px-4 py-3 text-center text-xl tracking-[0.45em] font-mono font-black text-gray-900 placeholder:text-gray-300 outline-none transition"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading || regOtp.length !== 7}
+                    className="w-full py-3.5 bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-bold rounded-lg transition shadow-md shadow-red-600/25 cursor-pointer flex items-center justify-center gap-2 text-sm disabled:opacity-60"
+                  >
+                    {isLoading ? (
+                      <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    ) : (
+                      <span>Verify Email &amp; Create Account</span>
+                    )}
+                  </button>
+
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setRegStep("details")}
+                      className="font-semibold text-gray-500 hover:text-gray-800 cursor-pointer"
+                    >
+                      ← Edit Details
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isLoading || regResendCooldown > 0}
+                      onClick={() => void handleSendRegisterOtp()}
+                      className="font-bold text-red-600 hover:underline disabled:text-gray-400 disabled:no-underline cursor-pointer"
+                    >
+                      {regResendCooldown > 0
+                        ? `Resend OTP (${regResendCooldown}s)`
+                        : "Resend 7-Digit OTP"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
           {/* =========================================================================
